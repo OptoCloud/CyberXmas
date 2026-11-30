@@ -14,6 +14,12 @@ export const doorDate = (year: number, day: number): string => `${year}-12-${Str
 /** The instant a door opens. */
 export const doorOpensAt = (year: number, day: number, timeZone: string): Date => zonedMidnight(doorDate(year, day), timeZone);
 
+/** The first instant of the day `daysAgo` days before the day `now` falls on, in `timeZone`. */
+export function dayStart(now: Date, daysAgo: number, timeZone: string): Date {
+  const day = new Date(Date.parse(`${zonedDay(now, timeZone)}T00:00:00Z`) - daysAgo * 86400000).toISOString().slice(0, 10);
+  return zonedMidnight(day, timeZone);
+}
+
 export interface EditionClock {
   /** The current instant, ISO 8601 UTC. */
   timestamp: string;

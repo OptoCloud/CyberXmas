@@ -62,6 +62,8 @@ export interface Config {
     maxCandidatesPerSource: number;
     /** Provider status pages are noisy: only incidents the provider rates this severe become leads. */
     statusPageImpacts: string[];
+    /** A door covers the day before it: leads that happened before the start of that many days ago are ignored. */
+    maxAgeDays: number;
     maxFeedBytes: number;
     timeoutMs: number;
   };
@@ -105,6 +107,7 @@ export const defaults: Config = {
     sources: [...collectorSourceIds],
     maxCandidatesPerSource: 50,
     statusPageImpacts: ['critical'],
+    maxAgeDays: 1,
     maxFeedBytes: 4 * 1024 * 1024,
     timeoutMs: 10000
   },

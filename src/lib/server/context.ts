@@ -1,7 +1,7 @@
 // One Context per request or scheduled run. Handlers receive everything through it:
 // validated config, bindings, outbound clients, metrics and the edition clock.
 import { loadConfig, type Config } from '#lib/config/index.ts';
-import { editionClock, type EditionClock } from '#lib/domain/edition.ts';
+import { dayStart, editionClock, type EditionClock } from '#lib/domain/edition.ts';
 import { zonedDay } from '#lib/util/time.ts';
 import { createMetrics, type Metrics } from './clients/cloudflare/analytics.ts';
 import { createHttpClient, type Fetch, type HttpClient } from './clients/http.ts';
@@ -83,6 +83,14 @@ export function features(env: Env, config: Readonly<Config>): Features {
 }
 
 const settle = (promise: Promise<unknown>) => { promise.catch(() => {}); };
+
+/**
+ * Leads that happened before this instant are too old for the desk: the start of yesterday in the
+ * edition time zone. It follows real time, like the rest of collection, so a preview whose
+ * edition clock runs ahead still has leads.
+ */
+export const leadCutoff = ({ now, config }: Pick<Context, 'now' | 'config'>): string =>
+  dayStart(now, config.collection.maxAgeDays, config.edition.timezone).toISOString();
 
 /** Preview time travel: whole days from today to the chosen date, or null when it is not usable. */
 export function travelDays(chosen: string | undefined, now: Date, config: Readonly<Config>): number | null {

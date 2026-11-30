@@ -21,7 +21,7 @@ Live at [cyberxmas.com](https://cyberxmas.com).
   feed and schedule December doors. Scheduled stories stay hidden everywhere until they open.
 - **Source collection.** An hourly job imports metadata from CISA's Known Exploited Vulnerabilities
   catalog, and from the Cloudflare and GitHub status pages only for incidents the provider rates
-  critical, for editors to review.
+  critical, for editors to review. Only leads from yesterday or today (edition time) are kept.
 - **AI shortlist (optional).** A daily Workers AI job suggests up to five candidates to the desk.
   It cannot publish, vote or change a tip.
 

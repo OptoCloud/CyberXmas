@@ -3,7 +3,7 @@
 // write suggestions: it cannot change votes, tip status or publication.
 import { isRecord } from '#lib/util/validate.ts';
 import { runStructured } from '../clients/cloudflare/workers-ai.ts';
-import type { Context } from '../context.ts';
+import { leadCutoff, type Context } from '../context.ts';
 import { candidatesForReview, type CandidateForReview } from '../db/candidates.ts';
 import { markTipReviewed, tipsForReview, type TipForReview } from '../db/community.ts';
 import { claimDigest, completeDigest, failDigest, releaseDigest, type ShortlistEntry } from '../db/digests.ts';
@@ -59,7 +59,7 @@ export async function runAiReview(ctx: Context, { rerun = false } = {}): Promise
   const since = new Date(now.getTime() - settings.lookbackDays * 86400000).toISOString();
   const [tips, candidates] = await db.batch([
     tipsForReview(db, settings.maxTips),
-    candidatesForReview(db, since, settings.maxCandidates)
+    candidatesForReview(db, since, leadCutoff(ctx), settings.maxCandidates)
   ]);
   const tipRows = tips!.results as unknown as TipForReview[];
   const rows = [...tipRows, ...(candidates!.results as unknown as CandidateForReview[])] as Lead[];

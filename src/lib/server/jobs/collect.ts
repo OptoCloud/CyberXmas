@@ -3,7 +3,7 @@ import type { CollectorSourceId } from '#lib/config/index.ts';
 import { fetchKnownExploited } from '../clients/cisa-kev.ts';
 import type { CandidateLead } from '../clients/leads.ts';
 import { fetchStatuspageIncidents } from '../clients/statuspage.ts';
-import type { Context } from '../context.ts';
+import { leadCutoff, type Context } from '../context.ts';
 import { recordCollection, recordCollectionFailure } from '../db/candidates.ts';
 
 type Collector = (ctx: Context) => Promise<CandidateLead[]>;
@@ -34,9 +34,11 @@ function latest(leads: CandidateLead[], limit: number): CandidateLead[] {
 
 export async function runCollection(ctx: Context): Promise<CollectionResult[]> {
   const { db, config, clock, metrics } = ctx;
+  const cutoff = leadCutoff(ctx);
   return Promise.all(config.collection.sources.map(async (provider): Promise<CollectionResult> => {
     try {
-      const leads = latest(await collectors[provider](ctx), config.collection.maxCandidatesPerSource);
+      const recent = (await collectors[provider](ctx)).filter((lead) => lead.occurred >= cutoff);
+      const leads = latest(recent, config.collection.maxCandidatesPerSource);
       await recordCollection(db, provider, leads, clock.timestamp);
       metrics.write('collection', { label: provider, status: 'ok', values: [leads.length] });
       return { provider, count: leads.length };

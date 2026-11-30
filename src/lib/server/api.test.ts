@@ -97,8 +97,10 @@ test('outage ingestion deduplicates by provider and never publishes candidates',
     if (url.startsWith('https://www.cisa.gov/')) return cisa();
     assert.match(url, /^https:\/\/www\.(cloudflarestatus|githubstatus)\.com\/api\/v2\/incidents\.json$/);
     assert.equal(options?.redirect, 'manual');
-    // Only critical provider incidents become leads; the major and minor ones are skipped.
+    // Only critical provider incidents from yesterday or today become leads: the major and minor
+    // ones are skipped, and so is one that started the day before yesterday.
     return Response.json({ incidents: [event, event, { ...event, id: '../invalid' },
+      { ...event, id: 'old1', created_at: '2026-11-17T23:59:59Z' },
       { ...event, id: 'routine1', impact: 'major' }, { ...event, id: 'routine2', impact: 'minor' }] });
   }, first);
   sqlite.exec("UPDATE editorial_candidates SET review_status = 'dismissed' WHERE provider = 'github'");

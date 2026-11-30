@@ -14,7 +14,7 @@ import {
   auditTrail, createReport, createReportFromCandidate, createReportFromTip, publishReport, recordDeskAction,
   reportQueue, scheduleReport, updateReport, withdrawReport
 } from '../db/incidents.ts';
-import type { ApiHandler, Context } from '../context.ts';
+import { leadCutoff, type ApiHandler, type Context } from '../context.ts';
 import { purgePublic } from '../http/cache.ts';
 import { runAiReview } from '../jobs/ai-review.ts';
 import { runCollection } from '../jobs/collect.ts';
@@ -28,7 +28,7 @@ export const getQueue: ApiHandler = async ({ request, locals: { ctx } }) => {
   const limits = config.editorial.queue;
   const [reports, candidates, sources, audit, tips, digests, blocks] = await db.batch([
     reportQueue(db, limits.reports),
-    pendingCandidates(db, limits.candidates),
+    pendingCandidates(db, leadCutoff(ctx), limits.candidates),
     sourceStates(db),
     auditTrail(db, limits.audit),
     pendingTips(db, limits.tips),

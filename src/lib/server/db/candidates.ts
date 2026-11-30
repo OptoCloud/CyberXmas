@@ -43,9 +43,10 @@ export async function recordCollectionFailure(db: D1Database, provider: string, 
   `).bind(provider, timestamp, message).run();
 }
 
-export const pendingCandidates = (db: D1Database, limit: number): D1PreparedStatement =>
-  db.prepare(`SELECT * FROM editorial_candidates WHERE review_status = 'pending'
-    ORDER BY ${impactOrder}, occurred_at DESC LIMIT ?`).bind(limit);
+/** Pending leads that happened at or after `cutoff`; older ones drop out of the queue on their own. */
+export const pendingCandidates = (db: D1Database, cutoff: string, limit: number): D1PreparedStatement =>
+  db.prepare(`SELECT * FROM editorial_candidates WHERE review_status = 'pending' AND occurred_at >= ?
+    ORDER BY ${impactOrder}, occurred_at DESC LIMIT ?`).bind(cutoff, limit);
 
 export const sourceStates = (db: D1Database): D1PreparedStatement =>
   db.prepare('SELECT * FROM editorial_source_state ORDER BY provider');
@@ -66,9 +67,9 @@ export interface CandidateForReview {
   status: string;
 }
 
-/** Recently updated pending leads, most severe first, for the daily AI review. */
-export const candidatesForReview = (db: D1Database, since: string, limit: number): D1PreparedStatement =>
+/** Recently updated pending leads that happened at or after `cutoff`, most severe first, for the daily AI review. */
+export const candidatesForReview = (db: D1Database, since: string, cutoff: string, limit: number): D1PreparedStatement =>
   db.prepare(`SELECT title, category, source_url AS sourceUrl, provider AS kind, impact, provider_status AS status
-    FROM editorial_candidates WHERE review_status = 'pending' AND provider_updated_at >= ?
+    FROM editorial_candidates WHERE review_status = 'pending' AND provider_updated_at >= ? AND occurred_at >= ?
     ORDER BY ${impactOrder}, provider_updated_at DESC
-    LIMIT ?`).bind(since, limit);
+    LIMIT ?`).bind(since, cutoff, limit);
