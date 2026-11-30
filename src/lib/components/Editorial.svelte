@@ -121,6 +121,8 @@
   }
 
   let current = $derived(queue?.reports.find((row) => row.id === selected));
+  let doors = $derived((queue?.reports ?? []).filter((row) => row.day)
+    .sort((a, b) => (a.year! - b.year!) || (a.day! - b.day!)));
 </script>
 
 <svelte:head>
@@ -210,6 +212,13 @@
     </section>
     <section class="section">
       <h2>Reports</h2>
+      <h3>Scheduled doors</h3>
+      {#each doors as row (row.id)}
+        <div class="story editorial-row">
+          <div><strong>Door {row.day}, {row.year}: {row.title}</strong><p>{categories[row.category]} &middot; opens {row.published_at} ({queue.timezone} midnight)</p></div>
+          <div class="actions"><button disabled={busy} onclick={() => choose(row)}>Open in editor</button></div>
+        </div>
+      {:else}<p class="notice">No doors are scheduled.</p>{/each}
       <div class="filter-form">
         <label>Saved reports <select value={selected ?? ''} onchange={(event) => choose(queue?.reports.find((row) => row.id === Number(event.currentTarget.value)))} disabled={busy}>
           <option value="">New draft</option>
