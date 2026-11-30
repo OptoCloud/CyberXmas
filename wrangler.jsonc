@@ -51,8 +51,8 @@
   },
   "upload_source_maps": true,
 
-  // Production serves on the apex domain. The zone must be in this Cloudflare account; the
-  // preview environment does not inherit routes and stays on workers.dev.
+  // Production serves on the apex domain. The zone must be in this Cloudflare account. The
+  // preview environment overrides this with an empty list and stays on workers.dev.
   "routes": [{ "pattern": "cyberxmas.com", "custom_domain": true }],
 
   "env": {
@@ -66,6 +66,8 @@
     "preview": {
       "workers_dev": true,
       "preview_urls": false,
+      // Routes are inherited unless overridden; without this a preview deploy would take cyberxmas.com.
+      "routes": [],
       "triggers": { "crons": ["0 * * * *", "15 6 * * *"] },
       "vars": {
         "EDITION_TIMEZONE": "UTC",
