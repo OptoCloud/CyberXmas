@@ -60,6 +60,8 @@ export interface Config {
   collection: {
     sources: CollectorSourceId[];
     maxCandidatesPerSource: number;
+    /** Provider status pages are noisy: only incidents the provider rates this severe become leads. */
+    statusPageImpacts: string[];
     maxFeedBytes: number;
     timeoutMs: number;
   };
@@ -102,6 +104,7 @@ export const defaults: Config = {
   collection: {
     sources: [...collectorSourceIds],
     maxCandidatesPerSource: 50,
+    statusPageImpacts: ['critical'],
     maxFeedBytes: 4 * 1024 * 1024,
     timeoutMs: 10000
   },

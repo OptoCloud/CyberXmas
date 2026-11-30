@@ -19,8 +19,9 @@ Live at [cyberxmas.com](https://cyberxmas.com).
   a link from a trusted source, and like other readers' tips. Likes never publish anything.
 - **Editorial desk.** Editors review collected leads and tips, write reports, publish them to the
   feed and schedule December doors. Scheduled stories stay hidden everywhere until they open.
-- **Source collection.** An hourly job imports metadata from the Cloudflare and GitHub status pages
-  and CISA's Known Exploited Vulnerabilities catalog for editors to review.
+- **Source collection.** An hourly job imports metadata from CISA's Known Exploited Vulnerabilities
+  catalog, and from the Cloudflare and GitHub status pages only for incidents the provider rates
+  critical, for editors to review.
 - **AI shortlist (optional).** A daily Workers AI job suggests up to five candidates to the desk.
   It cannot publish, vote or change a tip.
 

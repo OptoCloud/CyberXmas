@@ -9,7 +9,10 @@ import { recordCollection, recordCollectionFailure } from '../db/candidates.ts';
 type Collector = (ctx: Context) => Promise<CandidateLead[]>;
 
 const feedOptions = ({ config }: Context) => ({ maxBytes: config.collection.maxFeedBytes, timeoutMs: config.collection.timeoutMs });
-const statuspage = (origin: string): Collector => (ctx) => fetchStatuspageIncidents(ctx.http, origin, feedOptions(ctx));
+// Routine provider incidents are not stories: keep only the severities in `statusPageImpacts`.
+const statuspage = (origin: string): Collector => async (ctx) =>
+  (await fetchStatuspageIncidents(ctx.http, origin, feedOptions(ctx)))
+    .filter((lead) => ctx.config.collection.statusPageImpacts.includes(lead.impact));
 
 /** Add a source here and to `collectorSourceIds` in #lib/config/defaults.ts. */
 export const collectors: Record<CollectorSourceId, Collector> = {

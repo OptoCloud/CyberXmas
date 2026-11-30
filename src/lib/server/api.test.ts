@@ -81,7 +81,7 @@ test('feed filters published reports and paginates without repeating entries', a
 test('outage ingestion deduplicates by provider and never publishes candidates', async (t) => {
   const { sqlite, DB, feed, json } = setup(t);
   const event = {
-    id: 'outage1', name: 'Provider disruption', impact: 'major', status: 'identified',
+    id: 'outage1', name: 'Provider disruption', impact: 'critical', status: 'identified',
     created_at: '2026-11-18T16:00:00Z', updated_at: '2026-11-18T17:00:00Z',
     shortlink: 'https://other.invalid/example'
   };
@@ -97,7 +97,9 @@ test('outage ingestion deduplicates by provider and never publishes candidates',
     if (url.startsWith('https://www.cisa.gov/')) return cisa();
     assert.match(url, /^https:\/\/www\.(cloudflarestatus|githubstatus)\.com\/api\/v2\/incidents\.json$/);
     assert.equal(options?.redirect, 'manual');
-    return Response.json({ incidents: [event, event, { ...event, id: '../invalid' }] });
+    // Only critical provider incidents become leads; the major and minor ones are skipped.
+    return Response.json({ incidents: [event, event, { ...event, id: '../invalid' },
+      { ...event, id: 'routine1', impact: 'major' }, { ...event, id: 'routine2', impact: 'minor' }] });
   }, first);
   sqlite.exec("UPDATE editorial_candidates SET review_status = 'dismissed' WHERE provider = 'github'");
   const failures = await collect(async (url) => url.includes('cisa.gov') ? cisa() : url.includes('cloudflare')
