@@ -1,13 +1,11 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import Seal from './Seal.svelte';
 
-  // The door opening: the seal peels off, the door swings out and light floods the page. A locked
-  // door rattles and stays shut. A click or any key skips it. Skipped entirely for reduced-motion
-  // preferences.
+  // The door opening: the door swings out and light floods the page. A locked door rattles and
+  // stays shut. A click or any key skips it. Skipped entirely for reduced-motion preferences.
   const { day, denied = false, note = '' }: { day: number | null; denied?: boolean; note?: string } = $props();
   const frames = ['--pine', '--cinnabar', '--gold-text', '--post-blue'];
-  let duration = $derived(denied ? 1500 : 2200);
+  let duration = $derived(denied ? 1300 : 1600);
   let frame = $derived(frames[((day ?? 1) + 3) % frames.length]!);
 
   let overlay: HTMLDivElement | undefined;
@@ -64,7 +62,6 @@
     <div class="opening-stage">
       <div class="opening-light"></div>
       <div class="opening-leaf"><small>December</small><b>{day}</b><i></i></div>
-      <div class="opening-seal"><Seal {day} stage /></div>
     </div>
   {/if}
   <p class="opening-caption">{note}</p>
