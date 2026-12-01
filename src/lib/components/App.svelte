@@ -253,8 +253,8 @@
   </span></span>
 {/snippet}
 
-<!-- Home gets the full title and stamp; other pages a one-line title that links home. -->
-<header class="masthead" class:compact={view !== 'home'}>
+<!-- The masthead is identical on every page so it does not jump on navigation; only home makes the title the h1. -->
+<header class="masthead">
   <div class="wrap">
     <p class="masthead-strip">
       <span>Vol. {today.slice(0, 4)}</span>
@@ -264,11 +264,9 @@
     <div class="masthead-title">
       <div class="masthead-copy">
         <svelte:element this={view === 'home' ? 'h1' : 'p'} class="site-title"><a href={link('/')}>The Cyber Incident <em>Christmas Calendar</em></a></svelte:element>
-        {#if view === 'home'}<p class="lede">Bringing the Christmas spirit to sysadmins and maintainers everywhere, one incident at a time.</p>{/if}
+        <p class="lede">Bringing the Christmas spirit to sysadmins and maintainers everywhere, one incident at a time.</p>
       </div>
-      {#if view === 'home'}
-        <figure class="masthead-stamp" aria-hidden="true">{@render holidayStamp()}<Seal day={25} /></figure>
-      {/if}
+      <figure class="masthead-stamp" aria-hidden="true">{@render holidayStamp()}<Seal day={25} /></figure>
     </div>
     <nav aria-label="Main navigation">
       <a href={link('/')} aria-current={view === 'home' || view === 'calendar' ? 'page' : undefined}>Home</a>
