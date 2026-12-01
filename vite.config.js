@@ -13,7 +13,7 @@ export default defineConfig({
       platformProxy: { remoteBindings: process.env.CLOUDFLARE_REMOTE_BINDINGS === 'true' }
     }),
     // Content Security Policy for rendered pages. SvelteKit adds a per-request nonce to its own
-    // scripts and to the theme script in app.html (%sveltekit.nonce%). Static files get the other
+    // scripts (%sveltekit.nonce%). Static files get the other
     // security headers from _headers, and API responses from src/hooks.server.ts.
     csp: {
       mode: 'auto',

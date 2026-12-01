@@ -3,10 +3,9 @@
   import { invalidateAll } from '$app/navigation';
   import CommunityTips from './CommunityTips.svelte';
   import DeskLog from './DeskLog.svelte';
-  import DoorOverlay from './DoorOverlay.svelte';
+  import DoorOverlay, { type DoorShape } from './DoorOverlay.svelte';
   import EditionBoard from './EditionBoard.svelte';
   import Seal from './Seal.svelte';
-  import ThemeToggle from './ThemeToggle.svelte';
   import TimeMachine from './TimeMachine.svelte';
   import { sourceGroups } from '#lib/content/sources.ts';
   import { days, doorDate, doorOpensAt } from '#lib/domain/edition.ts';
@@ -32,6 +31,7 @@
   let revealDay = $state<number | null>(null);
   let revealDenied = $state(false);
   let revealNote = $state('');
+  let revealShape = $state<DoorShape>('single');
   let lockedNotice = $state('');
   let revealRun = 0;
   let doorDialog = $state<HTMLDialogElement>();
@@ -101,8 +101,17 @@
     return `${Math.floor(hours / 24)}d ${hours % 24}h ${minutes % 60}m`;
   }
 
-  async function animateDoor(day: number, denied = false, note = ''): Promise<number | null> {
+  /** The sheet has regular, double-width and one large door; each opens its own way. Door 1 is always regular. */
+  function doorShape(door: Element): DoorShape {
+    const base = door.closest('ol')?.querySelector('li')?.getBoundingClientRect();
+    const { width, height } = door.getBoundingClientRect();
+    if (!base || width < base.width * 1.5) return 'single';
+    return height > base.height * 1.5 ? 'grand' : 'wide';
+  }
+
+  async function animateDoor(door: Element, day: number, denied = false, note = ''): Promise<number | null> {
     const run = ++revealRun;
+    revealShape = doorShape(door);
     revealDay = day;
     revealDenied = denied;
     revealNote = note;
@@ -113,17 +122,17 @@
     return completed && run === revealRun && doorDialog?.isConnected ? run : null;
   }
 
-  async function reveal(entry: PublicIncident) {
+  async function reveal(door: Element, entry: PublicIncident) {
     const day = entry.day ?? 0;
-    const run = await animateDoor(day, false, `December ${day}`);
+    const run = await animateDoor(door, day, false, `December ${day}`);
     if (run === null || run !== revealRun) return;
     opened = entry;
     await tick();
     if (run === revealRun && doorDialog?.isConnected && !doorDialog.open) doorDialog.showModal();
   }
 
-  async function revealLocked(day: number, date: string) {
-    const run = await animateDoor(day, true, `Sealed until ${formatDate(date)}`);
+  async function revealLocked(door: Element, day: number, date: string) {
+    const run = await animateDoor(door, day, true, `Sealed until ${formatDate(date)}`);
     if (run !== null && run === revealRun) lockedNotice = `Access denied. This door unlocks ${formatDate(date)} at midnight ${timezone}.`;
   }
 
@@ -205,7 +214,7 @@
           {@const isToday = date === edition.today}
           <li style={`--door-i:${day}`} class:today={isToday}>
             {#if entry}
-              <button type="button" class="door open" onclick={() => reveal(entry)} aria-haspopup="dialog"
+              <button type="button" class="door open" onclick={(event) => reveal(event.currentTarget, entry)} aria-haspopup="dialog"
                 aria-current={isToday ? 'date' : undefined} aria-label={`Open December ${day}: ${entry.title}`}>
                 <span class="stamp"><span class="stamp-frame">
                   <span class="stamp-micro">{brand} &middot; {edition.year}</span>
@@ -215,7 +224,7 @@
                 {#if isToday}<Seal {day} />{:else}<span class="void-residue" aria-hidden="true">VOID VOID<br />VOID VOID</span>{@render postmark(`${number(day)} DEC`, String(edition.year))}{/if}
               </button>
             {:else if date > edition.today}
-              <button type="button" class="door locked" onclick={() => revealLocked(day, date)} aria-label={`December ${day}: sealed until ${formatDate(date)}`}>
+              <button type="button" class="door locked" onclick={(event) => revealLocked(event.currentTarget, day, date)} aria-label={`December ${day}: sealed until ${formatDate(date)}`}>
                 <span class="stamp"><span class="stamp-frame">
                   <span class="stamp-micro">{brand} &middot; {edition.year}</span>
                   <strong class="stamp-number">{number(day)}</strong>
@@ -261,7 +270,6 @@
       <span>Vol. {today.slice(0, 4)}</span>
       <span>{almanacLine(today)}</span>
       <span>Doors open at midnight, {timezone}</span>
-      <ThemeToggle />
     </p>
     <div class="masthead-title">
       <div class="masthead-copy">
@@ -373,6 +381,6 @@
     </div>
   {/if}
 </dialog>
-<DoorOverlay day={revealDay} denied={revealDenied} note={revealNote} bind:this={doorOverlay} />
+<DoorOverlay day={revealDay} shape={revealShape} denied={revealDenied} note={revealNote} bind:this={doorOverlay} />
 
 <footer><div class="wrap footer-inner"><strong>{brand}</strong><span>Independent cybersecurity reporting &middot; All calendar dates {timezone} &middot; <a href="https://github.com/OptoCloud/CyberXmas" rel="noopener">Source on GitHub</a></span></div></footer>
