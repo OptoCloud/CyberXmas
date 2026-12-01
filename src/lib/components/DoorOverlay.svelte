@@ -1,19 +1,12 @@
-<script lang="ts" module>
-  export type DoorShape = 'single' | 'wide' | 'grand';
-</script>
-
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
-  // The door opening: the door opens and light floods the page. A regular door swings on its
-  // hinge, a double-width door lifts like a flap and the large door parts as a pair. A locked door
-  // rattles and stays shut. A click or any key skips it. Skipped entirely for reduced-motion preferences.
-  const { day, shape = 'single', denied = false, note = '' }: { day: number | null; shape?: DoorShape; denied?: boolean; note?: string } = $props();
+  // The door opening: the door swings out and light floods the page. A locked door rattles and
+  // stays shut. A click or any key skips it. Skipped entirely for reduced-motion preferences.
+  const { day, denied = false, note = '' }: { day: number | null; denied?: boolean; note?: string } = $props();
   const frames = ['--pine', '--cinnabar', '--gold-text', '--post-blue'];
   let duration = $derived(denied ? 1300 : 1600);
   let frame = $derived(frames[((day ?? 1) + 3) % frames.length]!);
-  let digits = $derived(String(day ?? ''));
-  let half = $derived(Math.ceil(digits.length / 2));
 
   let overlay: HTMLDivElement | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -66,14 +59,9 @@
 <div class="opening" class:denied popover="manual" inert aria-hidden="true"
   style={`--opening-duration:${duration}ms;--frame:var(${frame})`} bind:this={overlay}>
   {#if day !== null}
-    <div class="opening-stage" data-shape={shape}>
+    <div class="opening-stage">
       <div class="opening-light"></div>
-      {#if shape === 'grand'}
-        <div class="opening-leaf left"><b>{digits.slice(0, half)}</b><i></i></div>
-        <div class="opening-leaf right"><b>{digits.slice(half)}</b><i></i></div>
-      {:else}
-        <div class="opening-leaf"><small>December</small><b>{day}</b><i></i></div>
-      {/if}
+      <div class="opening-leaf"><small>December</small><b>{day}</b><i></i></div>
     </div>
   {/if}
   <p class="opening-caption">{note}</p>
