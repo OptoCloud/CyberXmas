@@ -240,6 +240,31 @@ button.door:hover, button.door:active { background: none; transform: none; box-s
 .stamp-label { color: var(--ink-2); font-size: max(.72rem, .9em); font-weight: 600; line-height: 1.15; }
 button.door:hover .stamp-frame { border-width: 2.5px; padding: calc(.5em - 1px) calc(.6em - 1px); }
 
+/*
+ * Hover: a door stirs the way it will open. Regular doors swing on the hinge, double-width doors
+ * lift like a flap and the large door swells. Doors with a story also let light out round the edge.
+ */
+.door.open::before {
+  content: ''; position: absolute; z-index: -1; inset: 10px; opacity: 0;
+  background: var(--gold-light); box-shadow: 0 0 .9rem .45rem var(--gold-light);
+}
+button.door.open:hover::before, button.door.open:focus-visible::before { opacity: 1; }
+.door .stamp { transform-origin: left center; }
+button.door:hover .stamp, button.door:focus-visible .stamp { transform: perspective(40rem) rotateY(-16deg); }
+@media (min-width: 901px) {
+  .doors li:is(:nth-child(4), :nth-child(12), :nth-child(18)) .stamp { transform-origin: center top; }
+  .doors li:is(:nth-child(4), :nth-child(12), :nth-child(18)) button.door:is(:hover, :focus-visible) .stamp { transform: perspective(40rem) rotateX(18deg); }
+  .doors li:nth-child(24) .stamp { transform-origin: center; }
+  .doors li:nth-child(24) button.door:is(:hover, :focus-visible) .stamp { transform: scale(1.04) rotate(-1.2deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .door .stamp { transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+  .door.open::before { transition: opacity .2s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doors button.door:is(:hover, :focus-visible) .stamp { transform: none; }
+}
+
 /* Locked: a dashed "cut here" outline on the red card, numeral in outline. */
 .door.locked { filter: none; color: var(--cream); }
 .door.locked .stamp {
@@ -272,7 +297,7 @@ button.door:hover .stamp-frame { border-width: 2.5px; padding: calc(.5em - 1px) 
   .doors .stamp-micro { display: none; }
 }
 @container (max-height: 5.4rem) {
-  .doors .stamp-frame { flex-direction: row; align-items: center; gap: .5rem; }
+  .doors .stamp-frame { flex-direction: row; justify-content: flex-start; align-items: center; gap: .5rem; }
 }
 
 /* Opened: postmarked across the stamp. */
