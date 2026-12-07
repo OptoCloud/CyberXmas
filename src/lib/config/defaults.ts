@@ -1,7 +1,7 @@
 // Every tunable value in one place. Code reads `Config`, never literals.
 // Values here are the defaults; the Worker variables listed in ./index.ts override some of them.
 
-export const collectorSourceIds = ['cisa', 'ghsa', 'cisa_advisories', 'bleepingcomputer', 'hackernews', 'krebs'] as const;
+export const collectorSourceIds = ['cisa', 'ghsa', 'cisa_advisories', 'hackernews', 'krebs', 'helpnetsecurity', 'therecord', 'bleepingcomputer'] as const;
 export type CollectorSourceId = (typeof collectorSourceIds)[number];
 
 export const editorialAuthModes = ['token', 'access', 'access_and_token'] as const;

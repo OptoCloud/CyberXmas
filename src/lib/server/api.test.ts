@@ -81,7 +81,7 @@ test('feed filters published reports and paginates without repeating entries', a
 test('collection normalizes every source, deduplicates by provider and never publishes by itself', async (t) => {
   const { sqlite, DB, feed, json } = setup(t);
   const collect = (fetch: Fetch, date: string, env: Partial<Env> = {}) =>
-    runCollection(createContext({ DB, ...env } as Env, { now: new Date(date), fetch }));
+    runCollection(createContext({ DB, GITHUB_API_TOKEN: 'test-github-token', ...env } as Env, { now: new Date(date), fetch }));
   const first = '2026-11-19T10:00:00.000Z';
   const second = '2026-11-19T11:00:00.000Z';
   const cisa = () => Response.json({ vulnerabilities: [
@@ -106,6 +106,7 @@ test('collection normalizes every source, deduplicates by provider and never pub
   const respond: Fetch = async (url, options) => {
     assert.equal(options?.redirect, 'manual');
     if (url.startsWith('https://www.cisa.gov/sites/')) return cisa();
+    if (url.startsWith('https://api.github.com/advisories?')) assert.equal((options?.headers as Record<string, string>).Authorization, 'Bearer test-github-token');
     if (url.startsWith('https://api.github.com/advisories?')) return Response.json([advisory, advisory, { ...advisory, ghsa_id: '../invalid' }]);
     if (url === 'https://www.bleepingcomputer.com/feed/') return new Response(rss);
     if (url === 'https://krebsonsecurity.com/feed/') return new Response('<html>not a feed</html>');
@@ -114,7 +115,8 @@ test('collection normalizes every source, deduplicates by provider and never pub
   const results = await collect(respond, first);
   assert.deepEqual(results, [
     { provider: 'cisa', count: 1 }, { provider: 'ghsa', count: 1 }, { provider: 'cisa_advisories', error: 'HTTP 503' },
-    { provider: 'bleepingcomputer', count: 2 }, { provider: 'hackernews', error: 'HTTP 503' }, { provider: 'krebs', error: 'Invalid source feed' }
+    { provider: 'hackernews', error: 'HTTP 503' }, { provider: 'krebs', error: 'Invalid source feed' },
+    { provider: 'helpnetsecurity', error: 'HTTP 503' }, { provider: 'therecord', error: 'HTTP 503' }, { provider: 'bleepingcomputer', count: 2 }
   ]);
   const lead = (provider: string, id: string) =>
     sqlite.prepare('SELECT * FROM editorial_candidates WHERE provider = ? AND external_id = ?').get(provider, id)!;

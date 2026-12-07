@@ -17,14 +17,10 @@ const rss = (feed: Feed): Collector => (ctx) => fetchFeed(ctx.http, feed, feedOp
 /** Add a source here and to `collectorSourceIds` in #lib/config/defaults.ts. Every origin is fixed. */
 export const collectors: Record<CollectorSourceId, Collector> = {
   cisa: (ctx) => fetchKnownExploited(ctx.http, feedOptions(ctx)),
-  ghsa: (ctx) => fetchGithubAdvisories(ctx.http, feedOptions(ctx)),
+  ghsa: (ctx) => fetchGithubAdvisories(ctx.http, { ...feedOptions(ctx), token: ctx.env.GITHUB_API_TOKEN }),
   cisa_advisories: rss({
     url: 'https://www.cisa.gov/cybersecurity-advisories/all.xml', hosts: ['www.cisa.gov'],
     path: /^\/news-events\/[\w/-]+$/, category: 'vulnerability'
-  }),
-  bleepingcomputer: rss({
-    url: 'https://www.bleepingcomputer.com/feed/', hosts: ['www.bleepingcomputer.com'],
-    path: /^\/news\/security\/[\w-]+\/?$/, category: 'attack'
   }),
   hackernews: rss({
     url: 'https://feeds.feedburner.com/TheHackersNews', hosts: ['thehackernews.com'],
@@ -33,6 +29,18 @@ export const collectors: Record<CollectorSourceId, Collector> = {
   krebs: rss({
     url: 'https://krebsonsecurity.com/feed/', hosts: ['krebsonsecurity.com'],
     path: /^\/\d{4}\/\d{2}\/[\w-]+\/?$/, category: 'attack'
+  }),
+  helpnetsecurity: rss({
+    url: 'https://www.helpnetsecurity.com/feed/', hosts: ['www.helpnetsecurity.com'],
+    path: /^\/\d{4}\/\d{2}\/\d{2}\/[\w-]+\/?$/, category: 'attack'
+  }),
+  therecord: rss({
+    url: 'https://therecord.media/feed', hosts: ['therecord.media'], path: /^\/[\w-]+\/?$/, category: 'attack'
+  }),
+  // Refuses requests from Cloudflare's network (HTTP 403), so it is left out of COLLECTOR_SOURCES in wrangler.jsonc.
+  bleepingcomputer: rss({
+    url: 'https://www.bleepingcomputer.com/feed/', hosts: ['www.bleepingcomputer.com'],
+    path: /^\/news\/security\/[\w-]+\/?$/, category: 'attack'
   })
 };
 

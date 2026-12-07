@@ -45,6 +45,8 @@ export interface Secrets {
   EDITOR_TOKEN?: string;
   GITHUB_CLIENT_SECRET?: string;
   TURNSTILE_SECRET?: string;
+  /** Optional: lets the GitHub advisory collector authenticate. Needs no permissions. */
+  GITHUB_API_TOKEN?: string;
 }
 
 /** Public identifiers that are configured like variables but belong to an integration. */

@@ -12,12 +12,12 @@
 
   // Non-secret configuration. Every variable is documented in docs/INFRASTRUCTURE.md and
   // validated by src/lib/config; invalid values fall back to their defaults with a warning.
-  // Secrets (EDITOR_TOKEN, GITHUB_CLIENT_SECRET, TURNSTILE_SECRET) go in `wrangler secret put`
+  // Secrets (EDITOR_TOKEN, GITHUB_CLIENT_SECRET, TURNSTILE_SECRET, GITHUB_API_TOKEN) go in `wrangler secret put`
   // for production and the ignored .dev.vars file locally.
   "vars": {
     "EDITION_TIMEZONE": "UTC",
     "EDITORIAL_AUTH": "token",
-    "COLLECTOR_SOURCES": "cisa,ghsa,cisa_advisories,bleepingcomputer,hackernews,krebs",
+    "COLLECTOR_SOURCES": "cisa,ghsa,cisa_advisories,hackernews,krebs,helpnetsecurity,therecord",
     "AI_REVIEW_ENABLED": "true",
     "AI_AUTO_PUBLISH": "true",
     "CRON_COLLECT": "0 * * * *",
@@ -76,7 +76,7 @@
         "EDITION_TIME_TRAVEL": "true",
         "SEARCH_INDEXING": "false",
         "EDITORIAL_AUTH": "token",
-        "COLLECTOR_SOURCES": "cisa,ghsa,cisa_advisories,bleepingcomputer,hackernews,krebs",
+        "COLLECTOR_SOURCES": "cisa,ghsa,cisa_advisories,hackernews,krebs,helpnetsecurity,therecord",
         "AI_REVIEW_ENABLED": "true",
         "AI_AUTO_PUBLISH": "true",
         "CRON_COLLECT": "0 * * * *",

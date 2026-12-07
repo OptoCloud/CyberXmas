@@ -159,7 +159,7 @@ Configuration has four kinds, kept apart on purpose:
 | `EDITORIAL_AUTH` | `token` | `token` uses the shared `EDITOR_TOKEN`. `access` uses a Cloudflare Access JWT. `access_and_token` requires both. |
 | `ACCESS_TEAM_DOMAIN` | unset | `<team>.cloudflareaccess.com`, used to fetch signing keys and check `iss`. |
 | `ACCESS_AUD` | unset | The Access application's Audience tag, checked against `aud`. |
-| `COLLECTOR_SOURCES` | all six | Collectors run by `CRON_COLLECT`: `cisa`, `ghsa`, `cisa_advisories`, `bleepingcomputer`, `hackernews`, `krebs` (see Sources). Empty runs none. |
+| `COLLECTOR_SOURCES` | all eight | Collectors run by `CRON_COLLECT` (see Sources). `wrangler.jsonc` sets all but `bleepingcomputer`. Empty runs none. |
 | `COLLECTOR_MAX_CANDIDATES` | `50` | Newest candidates stored per source per run. |
 | `AI_REVIEW_ENABLED` | `false` | Runs the AI review when the `AI` binding is present. |
 | `AI_AUTO_PUBLISH` | `false` | `true` lets the review write reports from its top picks and publish them to open, empty doors with no editor (see Automatic publishing). `false` keeps it to suggestions. |
@@ -184,6 +184,7 @@ Configuration has four kinds, kept apart on purpose:
 | `EDITOR_TOKEN` | Editorial API in `token` modes. At least 32 random characters. |
 | `GITHUB_CLIENT_SECRET` | GitHub sign-in (with `GITHUB_CLIENT_ID`). |
 | `TURNSTILE_SECRET` | Tip submission (with `TURNSTILE_SITE_KEY` and `TIP_LIMIT`). |
+| `GITHUB_API_TOKEN` | The `ghsa` collector on a deployed Worker. Optional: a fine-grained GitHub token with no permissions. Without it GitHub answers most requests from Cloudflare's shared addresses with HTTP 403. |
 
 ### Features and what turns them on
 
@@ -224,11 +225,13 @@ status pages are no longer polled.
 | ID | Source | Kept per lead |
 |---|---|---|
 | `cisa` | CISA Known Exploited Vulnerabilities catalog (JSON) | CVE ID and name, CISA's short description and required action; links to the CVE record |
-| `ghsa` | GitHub Advisory Database, reviewed and rated critical (REST API, no token) | Summary line, affected packages, CVSS score. The long description is not kept: it can hold reproduction detail |
+| `ghsa` | GitHub Advisory Database, reviewed and rated critical (REST API; set `GITHUB_API_TOKEN` when deployed) | Summary line, affected packages, CVSS score. The long description is not kept: it can hold reproduction detail |
 | `cisa_advisories` | CISA advisories and alerts (RSS) | Headline, link, date, description text |
-| `bleepingcomputer` | BleepingComputer, security stories only (RSS) | Headline, link, date, teaser |
 | `hackernews` | The Hacker News (RSS) | Headline, link, date, teaser |
 | `krebs` | KrebsOnSecurity (RSS) | Headline, link, date, teaser |
+| `helpnetsecurity` | Help Net Security (RSS) | Headline, link, date, teaser |
+| `therecord` | The Record (RSS) | Headline, link, date, teaser |
+| `bleepingcomputer` | BleepingComputer, security stories only (RSS). Off in `wrangler.jsonc`: it answers a deployed Worker with HTTP 403 | Headline, link, date, teaser |
 
 Only the feed is read, never the article, and an item is dropped unless its link is an HTTPS story
 page on the publisher's own host. Feed text is stored as plain text with markup removed.

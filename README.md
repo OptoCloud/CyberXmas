@@ -20,8 +20,8 @@ Live at [cyberxmas.com](https://cyberxmas.com).
 - **Editorial desk.** Editors review collected leads and tips, write reports, publish them to the
   feed and schedule December doors. Scheduled stories stay hidden everywhere until they open.
 - **Source collection.** An hourly job imports leads from CISA's Known Exploited Vulnerabilities
-  catalog and advisories, critical GitHub-reviewed advisories, and the BleepingComputer, The Hacker
-  News and KrebsOnSecurity feeds. Leads are kept for 14 days.
+  catalog and advisories, critical GitHub-reviewed advisories, and The Hacker News, KrebsOnSecurity,
+  Help Net Security and The Record feeds. Leads are kept for 14 days.
 - **AI editor (optional).** An hourly Workers AI job ranks the leads and community tips. With
   `AI_AUTO_PUBLISH` it also fills every open, empty door by itself with a story from that door's date, earlier days
   included: it

@@ -1,4 +1,5 @@
-// GitHub Advisory Database: reviewed advisories rated critical (public REST API, no token).
+// GitHub Advisory Database: reviewed advisories rated critical (public REST API). A token is optional,
+// but GitHub refuses most anonymous requests from Cloudflare's shared addresses.
 // Only the advisory's one-line summary and package names are kept. Its long description can hold
 // reproduction detail, which the site never republishes.
 import { isRecord, toIsoTimestamp } from '#lib/util/validate.ts';
@@ -38,9 +39,15 @@ function normalize(row: unknown, maxDetail: number): CandidateLead | null {
   };
 }
 
-export async function fetchGithubAdvisories(http: HttpClient, options: { maxBytes: number; timeoutMs: number; maxDetail: number }): Promise<CandidateLead[]> {
+export async function fetchGithubAdvisories(http: HttpClient, options: {
+  maxBytes: number; timeoutMs: number; maxDetail: number; token?: string;
+}): Promise<CandidateLead[]> {
   const response = await http.request(endpoint, {
-    headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, timeoutMs: options.timeoutMs
+    headers: {
+      Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {})
+    },
+    timeoutMs: options.timeoutMs
   });
   const rows = await expectJson(response, options.maxBytes);
   if (!Array.isArray(rows)) throw new Error('Invalid source feed');
