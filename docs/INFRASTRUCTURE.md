@@ -258,6 +258,9 @@ When there are none it does nothing beyond the day's first shortlist. Otherwise:
    reviewed, and the door is assigned with `published_at` at the door's opening instant, so a
    backfilled door shows at once. The audit trail gets an `ai_publish` row by `AI editor`.
 
+The desk's **Auto-publish now** button runs the same steps at once, also when `AI_AUTO_PUBLISH`
+is off, and reports how many reports it published.
+
 A story whose text fails validation leaves its door empty and its lead pending, and the next hour
 retries. Nothing reviews these reports before readers see them: the desk can edit or withdraw
 them afterwards, and `AI_AUTO_PUBLISH=false` goes back to suggestions only. Community tips are

@@ -70,7 +70,7 @@ function deskDetail(data: Record<string, unknown>): string | null {
   const door = isRecord(data.door) && Number.isInteger(data.door.year) && isDoorDay(data.door.day)
     ? `door ${doorDate(data.door.year as number, data.door.day)}` : null;
   const parts = [
-    data.job, data.status, door,
+    data.job, data.publish === true ? 'auto-publish' : null, data.status, door,
     isPositiveId(data.tipId) ? `tip ${data.tipId}` : null,
     isPositiveId(data.githubId) ? `account ${data.githubId}` : null,
     typeof target.provider === 'string' && typeof target.externalId === 'string' ? `${target.provider}:${target.externalId}` : null
@@ -85,10 +85,10 @@ async function runAction(data: Record<string, unknown>, ctx: Context): Promise<R
     if (data.job === 'collect') return json({ ok: true, results: await runCollection(ctx) });
     if (data.job === 'ai_review') {
       if (!ctx.features.aiReview) return error(409, 'AI review is not enabled');
-      let ran: boolean;
-      try { ran = await runAiReview(ctx, { rerun: true }); }
+      let ran: Awaited<ReturnType<typeof runAiReview>>;
+      try { ran = await runAiReview(ctx, { rerun: true, publish: data.publish === true }); }
       catch { return error(502, 'AI review failed. Try again later.'); }
-      return ran ? json({ ok: true }) : error(409, 'An AI review is already running. Try again in a few minutes.');
+      return ran ? json({ ok: true, published: ran.published }) : error(409, 'An AI review is already running. Try again in a few minutes.');
     }
     return error(400, 'Unknown job');
   }

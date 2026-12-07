@@ -337,6 +337,20 @@ test('AI review ranks public tips and described leads from metadata and, without
   stall.run(new Date(now.getTime() - 3600000).toISOString());
   assert.equal((await rerun()).status, 200);
   assert.equal(sqlite.prepare("SELECT status FROM editorial_ai_digests WHERE day = '2026-12-01'").get()!.status, 'ready');
+
+  // The desk's auto-publish button fills the empty doors on that run although AI_AUTO_PUBLISH is off.
+  const writer = { run: async (_model: string, { messages }: Record<string, unknown>) =>
+    Array.isArray(JSON.parse((messages as { content: string }[])[1]!.content))
+      ? { response: { recommendations: [{ id: 1, reason: 'broad impact' }] } }
+      : { response: { summary: 'Written by the model.', takeaway: 'Apply the update.', category: 'attack' } } };
+  const auto = await call(postAction, '/api/editorial', {
+    method: 'POST', headers: { Authorization: `Bearer ${editorToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'run_job', job: 'ai_review', publish: true }), env: { ...env, AI: writer }, date: '2026-12-01T12:00:00Z'
+  });
+  assert.deepEqual(await auto.json(), { ok: true, published: 1 });
+  assert.deepEqual((await json(feed('', '2026-12-01T12:00:00Z'))).items.map((row: { title: string; summary: string }) => [row.title, row.summary]),
+    [['Retailer breach', 'Written by the model.']]);
+  assert.equal(sqlite.prepare("SELECT detail FROM editorial_events WHERE action = 'desk_run_job' ORDER BY id DESC").get()!.detail, 'ai_review auto-publish');
 });
 
 test('AI auto-publish fills each open empty door with a story from that door\'s date, fields taken from the source', async (t) => {

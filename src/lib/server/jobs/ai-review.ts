@@ -150,18 +150,19 @@ async function rank(ctx: Context, rows: Lead[], publishing?: string): Promise<Pi
 
 /**
  * Runs when today has no digest yet, when a door is open and empty, or on `rerun` (the desk's
- * "Run now"); the last two replace today's finished digest. Returns false when nothing ran: the
- * review is off, or today's run is already claimed.
+ * buttons); the last two replace today's finished digest. `publish` fills the empty doors on this
+ * run even when AI_AUTO_PUBLISH is off (the desk's "Auto-publish now"). Returns false when nothing
+ * ran: the review is off, or today's run is already claimed.
  *
  * An empty door only takes a story from its own date, or failing that from the day before, which
  * is the news a door opens with. A door with no such lead stays empty and is tried again each hour.
  */
-export async function runAiReview(ctx: Context, { rerun = false } = {}): Promise<boolean> {
+export async function runAiReview(ctx: Context, { rerun = false, publish = false } = {}): Promise<false | { published: number }> {
   if (!ctx.features.aiReview) return false;
   const { db, config, now, clock, metrics } = ctx;
   const settings = config.aiReview;
   const day = clock.timestamp.slice(0, 10);
-  const doors = settings.autoPublish ? (await emptyDoors(ctx)).slice(0, settings.maxRecommendations) : [];
+  const doors = settings.autoPublish || publish ? (await emptyDoors(ctx)).slice(0, settings.maxRecommendations) : [];
   if (rerun || doors.length) await releaseDigest(db, day, new Date(now.getTime() - settings.staleRunSeconds * 1000).toISOString());
   const windows = doors.map((door) => doorWindow(ctx, doorDate(clock.year, door)));
   const since = new Date(now.getTime() - settings.lookbackDays * 86400000).toISOString();
@@ -200,7 +201,7 @@ export async function runAiReview(ctx: Context, { rerun = false } = {}): Promise
     }
     await completeDigest(db, day, entries);
     metrics.write('ai_review', { status: 'ok', values: [tipRows.length + candidateCount, entries.length, published] });
-    return true;
+    return { published };
   } catch {
     await failDigest(db, day);
     metrics.write('ai_review', { status: 'error', values: [tipRows.length + candidateCount] });

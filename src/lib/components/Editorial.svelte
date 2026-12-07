@@ -167,7 +167,18 @@
         {/if}
       {:else if queue.aiReview.enabled}<p class="notice">No review yet. It runs at five past every hour.</p>{/if}
       {#if queue.aiReview.enabled}
-        <p><button disabled={busy} onclick={() => run(async () => { await request({ action: 'run_job', job: 'ai_review' }); await refresh(); }, 'AI review finished.')}>Run AI review now</button></p>
+        <p>
+          <button class="primary" disabled={busy} onclick={() => run(async () => {
+            const { published } = await request<{ published: number }>({ action: 'run_job', job: 'ai_review', publish: true });
+            await refresh();
+            status = published ? `The AI wrote and published ${published} ${published === 1 ? 'report' : 'reports'}.`
+              : 'Nothing published: no open door is empty, or no lead from an empty door’s date is available yet.';
+          })}>Auto-publish now</button>
+          {#if !queue.aiReview.autoPublish}
+            <button disabled={busy} onclick={() => run(async () => { await request({ action: 'run_job', job: 'ai_review' }); await refresh(); }, 'AI review finished.')}>Run AI review now</button>
+          {/if}
+        </p>
+        <p>Auto-publish now fills up to five open, empty doors: for each, the AI drafts a report from a lead of that door&rsquo;s date, fills in every field and publishes it. Click again for more doors.</p>
       {/if}
     </section>
     <section class="section">
