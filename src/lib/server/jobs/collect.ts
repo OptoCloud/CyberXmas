@@ -1,24 +1,39 @@
-// Hourly source collection. Each source fails independently; nothing collected is ever published.
+// Hourly source collection. Each source fails independently. Collecting never publishes anything
+// itself: leads wait for an editor or, when AI_AUTO_PUBLISH is on, for the AI review.
 import type { CollectorSourceId } from '#lib/config/index.ts';
 import { fetchKnownExploited } from '../clients/cisa-kev.ts';
+import { fetchGithubAdvisories } from '../clients/github-advisories.ts';
 import type { CandidateLead } from '../clients/leads.ts';
-import { fetchStatuspageIncidents } from '../clients/statuspage.ts';
+import { fetchFeed, type Feed } from '../clients/rss.ts';
 import { leadCutoff, type Context } from '../context.ts';
 import { recordCollection, recordCollectionFailure } from '../db/candidates.ts';
 
 type Collector = (ctx: Context) => Promise<CandidateLead[]>;
 
-const feedOptions = ({ config }: Context) => ({ maxBytes: config.collection.maxFeedBytes, timeoutMs: config.collection.timeoutMs });
-// Routine provider incidents are not stories: keep only the severities in `statusPageImpacts`.
-const statuspage = (origin: string): Collector => async (ctx) =>
-  (await fetchStatuspageIncidents(ctx.http, origin, feedOptions(ctx)))
-    .filter((lead) => ctx.config.collection.statusPageImpacts.includes(lead.impact));
+const feedOptions = ({ config: { collection } }: Context) =>
+  ({ maxBytes: collection.maxFeedBytes, timeoutMs: collection.timeoutMs, maxDetail: collection.maxDetail });
+const rss = (feed: Feed): Collector => (ctx) => fetchFeed(ctx.http, feed, feedOptions(ctx));
 
-/** Add a source here and to `collectorSourceIds` in #lib/config/defaults.ts. */
+/** Add a source here and to `collectorSourceIds` in #lib/config/defaults.ts. Every origin is fixed. */
 export const collectors: Record<CollectorSourceId, Collector> = {
-  cloudflare: statuspage('https://www.cloudflarestatus.com'),
-  github: statuspage('https://www.githubstatus.com'),
-  cisa: (ctx) => fetchKnownExploited(ctx.http, feedOptions(ctx))
+  cisa: (ctx) => fetchKnownExploited(ctx.http, feedOptions(ctx)),
+  ghsa: (ctx) => fetchGithubAdvisories(ctx.http, feedOptions(ctx)),
+  cisa_advisories: rss({
+    url: 'https://www.cisa.gov/cybersecurity-advisories/all.xml', hosts: ['www.cisa.gov'],
+    path: /^\/news-events\/[\w/-]+$/, category: 'vulnerability'
+  }),
+  bleepingcomputer: rss({
+    url: 'https://www.bleepingcomputer.com/feed/', hosts: ['www.bleepingcomputer.com'],
+    path: /^\/news\/security\/[\w-]+\/?$/, category: 'attack'
+  }),
+  hackernews: rss({
+    url: 'https://feeds.feedburner.com/TheHackersNews', hosts: ['thehackernews.com'],
+    path: /^\/\d{4}\/\d{2}\/[\w-]+\.html$/, category: 'attack'
+  }),
+  krebs: rss({
+    url: 'https://krebsonsecurity.com/feed/', hosts: ['krebsonsecurity.com'],
+    path: /^\/\d{4}\/\d{2}\/[\w-]+\/?$/, category: 'attack'
+  })
 };
 
 export type CollectionResult = { provider: CollectorSourceId; count: number } | { provider: CollectorSourceId; error: string };
@@ -29,7 +44,7 @@ function latest(leads: CandidateLead[], limit: number): CandidateLead[] {
   for (const lead of leads) {
     if (lead.updated >= (byId.get(lead.id)?.updated ?? '')) byId.set(lead.id, lead);
   }
-  return [...byId.values()].sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, limit);
+  return [...byId.values()].sort((a, b) => b.occurred.localeCompare(a.occurred)).slice(0, limit);
 }
 
 export async function runCollection(ctx: Context): Promise<CollectionResult[]> {

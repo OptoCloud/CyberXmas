@@ -41,12 +41,12 @@ export const getQueue: ApiHandler = async ({ request, locals: { ctx } }) => {
     timezone: config.edition.timezone,
     reports: rows<ReportRow>(reports), candidates: rows<CandidateRow>(candidates), sources: rows<SourceStateRow>(sources),
     audit: rows<AuditEvent>(audit), tips: rows<PendingTipRow>(tips), blocks: rows<BlockRow>(blocks),
-    aiReview: { enabled: config.aiReview.enabled, digest: parseDigest(digests!.results[0]) }
+    aiReview: { enabled: config.aiReview.enabled, autoPublish: config.aiReview.autoPublish, digest: parseDigest(digests!.results[0]) }
   } satisfies EditorialQueue);
 };
 
-/** Actions that change what the public API returns, so cached responses are cleared after them. */
-const publicActions = ['save', 'publish', 'withdraw', 'dismiss_tip', 'block_submitter'];
+/** Actions that change what the public API returns, so cached responses are cleared after them. An AI run may publish. */
+const publicActions = ['save', 'publish', 'withdraw', 'dismiss_tip', 'block_submitter', 'run_job'];
 
 export const postAction: ApiHandler = async ({ request, locals: { ctx } }) => {
   const { editor, response } = await authenticateEditor(request, ctx);
@@ -80,7 +80,7 @@ function deskDetail(data: Record<string, unknown>): string | null {
 
 async function runAction(data: Record<string, unknown>, ctx: Context): Promise<Response> {
   const { db, config, clock } = ctx;
-  // Run a scheduled job now, so the desk can test collection and the AI review without waiting.
+  // Run a scheduled job now, without waiting for its cron.
   if (data.action === 'run_job') {
     if (data.job === 'collect') return json({ ok: true, results: await runCollection(ctx) });
     if (data.job === 'ai_review') {

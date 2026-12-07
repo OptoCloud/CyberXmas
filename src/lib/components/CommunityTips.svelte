@@ -69,7 +69,7 @@
       <button type="button" disabled={busy} onclick={() => run(async () => { await request('/api/community/logout', 'POST'); await refresh(currentPage()); })}>Sign out</button>
     </div>
     {#if board.siteKey}
-      <p>Tips appear publicly as soon as you send them. Tip headlines, categories, source domains, and like counts can be included in the editor&rsquo;s AI shortlist. Include only information already public in your source.</p>
+      <p>Tips appear publicly as soon as you send them. Tip headlines, categories, source domains, and like counts are ranked by an AI review, which may write a tip up and publish it as a calendar story without an editor. Include only information already public in your source.</p>
       <TipForm siteKey={board.siteKey} onsubmitted={posted} />
     {:else}
       <p class="notice">New submissions are temporarily closed.</p>

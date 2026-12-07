@@ -136,18 +136,19 @@ export const blockedAccounts = (db: D1Database, limit: number): D1PreparedStatem
 export interface TipForReview {
   tipId: number;
   title: string;
-  category: string;
+  category: Category;
   sourceUrl: string;
   kind: string;
   likes: number;
+  /** When the tip was sent. The incident's own date is not known. */
+  occurred: string;
+  /** The submitter's summary. It is public, and is sent to the AI only for a tip it picked to write up. */
+  detail: string;
 }
 
-/** Oldest public tips the daily AI review has not seen yet. */
+/** Public tips for the AI review: most liked first, then newest. */
 export const tipsForReview = (db: D1Database, limit: number): D1PreparedStatement =>
   db.prepare(`SELECT t.id AS tipId, t.title, t.category, t.source_url AS sourceUrl, 'community tip' AS kind,
-    ${likeCount} AS likes
+    ${likeCount} AS likes, t.submitted_at AS occurred, t.summary AS detail
     FROM community_tips t WHERE t.review_status = 'pending' AND t.submitter_github_id IS NOT NULL
-    AND t.ai_reviewed_at IS NULL ORDER BY t.id LIMIT ?`).bind(limit);
-
-export const markTipReviewed = (db: D1Database, tipId: number, timestamp: string): D1PreparedStatement =>
-  db.prepare('UPDATE community_tips SET ai_reviewed_at = ? WHERE id = ?').bind(timestamp, tipId);
+    ORDER BY likes DESC, t.id DESC LIMIT ?`).bind(limit);

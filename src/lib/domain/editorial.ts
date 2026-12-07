@@ -29,7 +29,10 @@ export interface CandidateRow {
   provider_updated_at: string;
   first_seen_at: string;
   review_status: 'pending' | 'dismissed' | 'reviewed';
-  category: 'outage' | 'vulnerability';
+  category: Category;
+  /** The source's own description, as plain text. Empty on leads collected before it was kept. */
+  detail: string;
+  cvss: number | null;
 }
 
 export interface SourceStateRow {
@@ -73,6 +76,8 @@ export interface ShortlistEntry {
   sourceUrl: string;
   kind: string;
   reason: string;
+  /** Set when the AI wrote this pick up and published it: the door's date. */
+  door?: string;
 }
 
 export interface Digest {
@@ -95,7 +100,7 @@ export interface EditorialQueue {
   audit: AuditEvent[];
   tips: PendingTipRow[];
   blocks: BlockRow[];
-  aiReview: { enabled: boolean; digest: Digest | null };
+  aiReview: { enabled: boolean; autoPublish: boolean; digest: Digest | null };
 }
 
 /** Body of a 401 from the editorial API. */

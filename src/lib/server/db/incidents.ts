@@ -61,6 +61,12 @@ export async function recordDeskAction(db: D1Database, actor: string, action: st
     .bind(action, incidentId, detail, actor).run();
 }
 
+/** Days of `year` that already hold a report, scheduled or open. */
+export async function takenDoors(db: D1Database, year: number): Promise<number[]> {
+  const { results } = await db.prepare('SELECT day FROM calendar_entries WHERE year = ?').bind(year).all<{ day: number }>();
+  return results.map(({ day }) => day);
+}
+
 // Editorial writes. Each returns null/false when the precondition no longer holds.
 
 const reportValues = (report: ReportInput) => [report.category, report.title, report.summary, report.takeaway,

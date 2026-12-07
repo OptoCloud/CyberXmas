@@ -19,11 +19,14 @@ Live at [cyberxmas.com](https://cyberxmas.com).
   a link from a trusted source, and like other readers' tips. Likes never publish anything.
 - **Editorial desk.** Editors review collected leads and tips, write reports, publish them to the
   feed and schedule December doors. Scheduled stories stay hidden everywhere until they open.
-- **Source collection.** An hourly job imports metadata from CISA's Known Exploited Vulnerabilities
-  catalog, and from the Cloudflare and GitHub status pages only for incidents the provider rates
-  critical, for editors to review. Only leads from yesterday or today (edition time) are kept.
-- **AI shortlist (optional).** A daily Workers AI job suggests up to five candidates to the desk.
-  It cannot publish, vote or change a tip.
+- **Source collection.** An hourly job imports leads from CISA's Known Exploited Vulnerabilities
+  catalog and advisories, critical GitHub-reviewed advisories, and the BleepingComputer, The Hacker
+  News and KrebsOnSecurity feeds. Leads are kept for 14 days.
+- **AI editor (optional).** An hourly Workers AI job ranks the leads and community tips. With
+  `AI_AUTO_PUBLISH` it also fills every open, empty door by itself, earlier days included: it
+  writes the summary and defensive summary from the source's own description, and takes the
+  incident date, CVSS score and original source link from the source. No editor reviews these
+  first. Without it the job only suggests up to five candidates to the desk.
 
 ## Stack
 

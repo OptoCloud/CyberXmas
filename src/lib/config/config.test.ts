@@ -22,12 +22,12 @@ test('defaults load without problems and are immutable', () => {
 
 test('variables override defaults and invalid values are reported, not applied', () => {
   const { config, problems } = loadConfig({
-    EDITION_TIMEZONE: 'Europe/Oslo', COLLECTOR_SOURCES: 'cisa, github', AI_REVIEW_ENABLED: 'true',
+    EDITION_TIMEZONE: 'Europe/Oslo', COLLECTOR_SOURCES: 'krebs, cisa', AI_REVIEW_ENABLED: 'true',
     AI_REVIEW_MAX_TIPS: '10', ACCESS_TEAM_DOMAIN: 'https://Example.cloudflareaccess.com/', EDITORIAL_AUTH: 'access',
     COMMUNITY_SESSION_DAYS: '0', CRON_COLLECT: 'hourly', AI_REVIEW_MODEL: 'gpt', DB: {}
   });
   assert.equal(config.edition.timezone, 'Europe/Oslo');
-  assert.deepEqual(config.collection.sources, ['cisa', 'github']);
+  assert.deepEqual(config.collection.sources, ['krebs', 'cisa']);
   assert.equal(config.aiReview.enabled, true);
   assert.equal(config.aiReview.maxTips, 10);
   assert.equal(config.access.teamDomain, 'example.cloudflareaccess.com');

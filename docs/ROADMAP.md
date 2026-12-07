@@ -19,6 +19,9 @@ starting proposals to calibrate, not commitments.
   Social media and community tips are leads, never sufficient evidence for high-impact claims.
 - **Verification is separate from publication:** verified, community-sourced, unconfirmed or
   disputed. Community attention never establishes verification, and likes never publish.
+- **Automatic publishing is a deliberate exception.** With `AI_AUTO_PUBLISH` on, the AI review
+  fills empty doors from collected leads and tips with no editor in between (see
+  INFRASTRUCTURE.md). The desk corrects or withdraws afterwards.
 - **Quiet days:** fall back to a significant recent incident, then verified research, then a
   clearly labelled historical incident from around that date. Always show the original date and
   never fabricate an event.
@@ -42,4 +45,4 @@ category-specific signals (outage scope and duration, breach scale, patch urgenc
    are live. Next: trusted reviewers, corrections, duplicate and inaccuracy flags, discussion.
 4. **Expansion.** Statistics (CVE trends, affected vendors, outage trends), reputation and
    badges for accepted work rather than volume, share graphics, notifications and year-end
-   awards. Never auto-publish unreviewed community submissions.
+   awards.

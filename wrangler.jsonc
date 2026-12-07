@@ -8,7 +8,7 @@
   "preview_urls": false,
 
   // Cron expressions must match CRON_COLLECT and CRON_AI_REVIEW below (checked by `pnpm test`).
-  "triggers": { "crons": ["0 * * * *", "15 6 * * *"] },
+  "triggers": { "crons": ["0 * * * *", "5 * * * *"] },
 
   // Non-secret configuration. Every variable is documented in docs/INFRASTRUCTURE.md and
   // validated by src/lib/config; invalid values fall back to their defaults with a warning.
@@ -17,10 +17,11 @@
   "vars": {
     "EDITION_TIMEZONE": "UTC",
     "EDITORIAL_AUTH": "token",
-    "COLLECTOR_SOURCES": "cloudflare,github,cisa",
+    "COLLECTOR_SOURCES": "cisa,ghsa,cisa_advisories,bleepingcomputer,hackernews,krebs",
     "AI_REVIEW_ENABLED": "true",
+    "AI_AUTO_PUBLISH": "true",
     "CRON_COLLECT": "0 * * * *",
-    "CRON_AI_REVIEW": "15 6 * * *",
+    "CRON_AI_REVIEW": "5 * * * *",
     // Public identifiers, safe to commit. Their secrets live in `wrangler secret put`.
     "GITHUB_CLIENT_ID": "Ov23li356MjmUYTDAi4R",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGKSyqtYI4vpg_od"
@@ -68,17 +69,18 @@
       "preview_urls": false,
       // Routes are inherited unless overridden; without this a preview deploy would take cyberxmas.com.
       "routes": [],
-      "triggers": { "crons": ["0 * * * *", "15 6 * * *"] },
+      "triggers": { "crons": ["0 * * * *", "5 * * * *"] },
       "vars": {
         "EDITION_TIMEZONE": "UTC",
         "EDITION_DATE_SHIFT_DAYS": "11",
         "EDITION_TIME_TRAVEL": "true",
         "SEARCH_INDEXING": "false",
         "EDITORIAL_AUTH": "token",
-        "COLLECTOR_SOURCES": "cloudflare,github,cisa",
+        "COLLECTOR_SOURCES": "cisa,ghsa,cisa_advisories,bleepingcomputer,hackernews,krebs",
         "AI_REVIEW_ENABLED": "true",
+        "AI_AUTO_PUBLISH": "true",
         "CRON_COLLECT": "0 * * * *",
-        "CRON_AI_REVIEW": "15 6 * * *",
+        "CRON_AI_REVIEW": "5 * * * *",
         // Cloudflare's always-pass Turnstile test key; the matching test secret is set as
         // TURNSTILE_SECRET. The preview tests the tip flow, not bot protection.
         "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"

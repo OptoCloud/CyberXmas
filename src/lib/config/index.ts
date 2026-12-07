@@ -82,10 +82,18 @@ export const variables: Variable[] = [
   },
   {
     name: 'AI_REVIEW_ENABLED',
-    description: 'true to run the daily Workers AI shortlist (requires the AI binding).',
+    description: 'true to run the Workers AI review (requires the AI binding).',
     set: (config, raw) => {
       if (raw !== 'true' && raw !== 'false') return 'expected true or false';
       config.aiReview.enabled = raw === 'true';
+    }
+  },
+  {
+    name: 'AI_AUTO_PUBLISH',
+    description: 'true lets the AI review write reports from its top picks and publish them to open, empty doors with no editor.',
+    set: (config, raw) => {
+      if (raw !== 'true' && raw !== 'false') return 'expected true or false';
+      config.aiReview.autoPublish = raw === 'true';
     }
   },
   {
@@ -98,17 +106,17 @@ export const variables: Variable[] = [
   },
   {
     name: 'AI_REVIEW_MAX_TIPS',
-    description: 'Untriaged community tips considered per daily review.',
+    description: 'Community tips considered per AI review. 0 keeps tips out of it.',
     set: integer(0, 200, (config, value) => { config.aiReview.maxTips = value; })
   },
   {
     name: 'AI_REVIEW_MAX_CANDIDATES',
-    description: 'Imported leads considered per daily review.',
+    description: 'Imported leads considered per AI review.',
     set: integer(0, 200, (config, value) => { config.aiReview.maxCandidates = value; })
   },
   {
     name: 'AI_REVIEW_LOOKBACK_DAYS',
-    description: 'How far back imported leads are considered by the daily review.',
+    description: 'How far back imported leads are considered by the AI review.',
     set: integer(1, 30, (config, value) => { config.aiReview.lookbackDays = value; })
   },
   {
@@ -149,7 +157,7 @@ export const variables: Variable[] = [
   },
   {
     name: 'CRON_AI_REVIEW',
-    description: 'Cron expression that runs the daily AI review. Must match wrangler.jsonc triggers.',
+    description: 'Cron expression that runs the AI review. Must match wrangler.jsonc triggers.',
     set: cron((config, value) => { config.schedule.aiReview = value; })
   }
 ];

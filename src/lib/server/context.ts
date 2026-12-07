@@ -85,8 +85,8 @@ export function features(env: Env, config: Readonly<Config>): Features {
 const settle = (promise: Promise<unknown>) => { promise.catch(() => {}); };
 
 /**
- * Leads that happened before this instant are too old for the desk: the start of yesterday in the
- * edition time zone. It follows real time, like the rest of collection, so a preview whose
+ * Leads that happened before this instant are too old for the desk and the AI: the start of the
+ * day `maxAgeDays` ago in the edition time zone. It follows real time, like the rest of collection, so a preview whose
  * edition clock runs ahead still has leads.
  */
 export const leadCutoff = ({ now, config }: Pick<Context, 'now' | 'config'>): string =>

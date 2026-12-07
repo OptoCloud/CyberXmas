@@ -1,6 +1,6 @@
 // Every outbound request goes through here: no redirects, a timeout, a User-Agent,
 // and bounded response bodies.
-import { readBoundedJson } from '#lib/util/stream.ts';
+import { readBoundedText } from '#lib/util/stream.ts';
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -32,9 +32,13 @@ export function createHttpClient(fetchImpl: Fetch, { userAgent, timeoutMs }: Htt
   };
 }
 
-/** Parse a successful JSON response no larger than `maxBytes`; throws `HTTP <status>` otherwise. */
-export async function expectJson(response: Response, maxBytes: number): Promise<unknown> {
+/** Read a successful response no larger than `maxBytes` as text; throws `HTTP <status>` otherwise. */
+export async function expectText(response: Response, maxBytes: number): Promise<string> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   if (!response.body) throw new Error('Empty response');
-  return readBoundedJson(response.body, maxBytes);
+  return readBoundedText(response.body, maxBytes);
 }
+
+/** Parse a successful JSON response no larger than `maxBytes`. */
+export const expectJson = async (response: Response, maxBytes: number): Promise<unknown> =>
+  JSON.parse(await expectText(response, maxBytes));

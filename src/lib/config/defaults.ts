@@ -1,7 +1,7 @@
 // Every tunable value in one place. Code reads `Config`, never literals.
 // Values here are the defaults; the Worker variables listed in ./index.ts override some of them.
 
-export const collectorSourceIds = ['cloudflare', 'github', 'cisa'] as const;
+export const collectorSourceIds = ['cisa', 'ghsa', 'cisa_advisories', 'bleepingcomputer', 'hackernews', 'krebs'] as const;
 export type CollectorSourceId = (typeof collectorSourceIds)[number];
 
 export const editorialAuthModes = ['token', 'access', 'access_and_token'] as const;
@@ -60,15 +60,17 @@ export interface Config {
   collection: {
     sources: CollectorSourceId[];
     maxCandidatesPerSource: number;
-    /** Provider status pages are noisy: only incidents the provider rates this severe become leads. */
-    statusPageImpacts: string[];
-    /** A door covers the day before it: leads that happened before the start of that many days ago are ignored. */
+    /** Leads that happened before the start of that many days ago are ignored. Long enough to backfill empty doors. */
     maxAgeDays: number;
+    /** Characters of a source's own description kept per lead. */
+    maxDetail: number;
     maxFeedBytes: number;
     timeoutMs: number;
   };
   aiReview: {
     enabled: boolean;
+    /** Let the AI write a report from its top picks and publish them to open, empty doors without an editor. */
+    autoPublish: boolean;
     model: string;
     maxTips: number;
     maxCandidates: number;
@@ -106,20 +108,21 @@ export const defaults: Config = {
   collection: {
     sources: [...collectorSourceIds],
     maxCandidatesPerSource: 50,
-    statusPageImpacts: ['critical'],
-    maxAgeDays: 1,
+    maxAgeDays: 14,
+    maxDetail: 1500,
     maxFeedBytes: 4 * 1024 * 1024,
     timeoutMs: 10000
   },
   aiReview: {
     enabled: false,
+    autoPublish: false,
     model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     maxTips: 40,
     maxCandidates: 60,
-    lookbackDays: 3,
+    lookbackDays: 14,
     maxRecommendations: 5,
     maxTokens: 1200,
     staleRunSeconds: 600
   },
-  schedule: { collect: '0 * * * *', aiReview: '15 6 * * *' }
+  schedule: { collect: '0 * * * *', aiReview: '5 * * * *' }
 };

@@ -17,7 +17,7 @@ flowchart LR
   Worker --> RL["Rate Limiting"]
   Worker --> AE["Analytics Engine"]
   Cron["Cron Triggers"] --> Worker
-  Worker --> Feeds["Statuspage feeds · CISA KEV<br/>CVE Services · GitHub OAuth"]
+  Worker --> Feeds["CISA KEV and advisories · GitHub advisories<br/>news RSS · CVE Services · GitHub OAuth"]
 ```
 
 ## Source layout
@@ -48,11 +48,11 @@ src/
     ├ api/                   endpoint logic (public, editorial, tips, community)
     ├ auth/                  editor auth (token / Access) and community sessions
     ├ db/                    every SQL statement, grouped by table
-    ├ jobs/                  cron dispatcher, source collection, daily AI review
+    ├ jobs/                  cron dispatcher, source collection, AI review and auto-publishing
     ├ http/                  JSON responses, bounded body parsing, cookies
     └ clients/               outbound APIs
       ├ http.ts              timeout, no redirects, User-Agent, bounded bodies
-      ├ github.ts · cve.ts · statuspage.ts · cisa-kev.ts
+      ├ github.ts · cve.ts · cisa-kev.ts · github-advisories.ts · rss.ts
       └ cloudflare/          access.ts · turnstile.ts · workers-ai.ts · rate-limit.ts · analytics.ts
 scripts/cloudflare-entry.ts  adds the cron handler to the adapter's Worker (see Build)
 migrations/                  D1 schema, applied in order
@@ -96,8 +96,8 @@ to a job.
 |---|---|---|---|
 | Workers + Static Assets | `ASSETS` (adapter) | live | SvelteKit pages, API, built assets |
 | D1 | `DB` | live | All state: incidents, doors, candidates, tips, sessions, digests, audit |
-| Cron Triggers | `triggers.crons` | live | `CRON_COLLECT` source collection, `CRON_AI_REVIEW` shortlist |
-| Workers AI | `AI` | live (off by default) | Daily editor shortlist, JSON-schema constrained |
+| Cron Triggers | `triggers.crons` | live | `CRON_COLLECT` source collection, `CRON_AI_REVIEW` ranking and auto-publishing |
+| Workers AI | `AI` | live (off by default) | Ranks leads and, with `AI_AUTO_PUBLISH`, writes and publishes door stories. JSON-schema constrained |
 | Rate Limiting | `TIP_LIMIT`, `REVIEW_LIMIT` | live | Tip submissions per account/IP, votes per account |
 | Turnstile | `TURNSTILE_SITE_KEY` + secret | live | Bot check on tip submission (siteverify with `remoteip`) |
 | Access | `EDITORIAL_AUTH`, `ACCESS_*` | **new** | Per-editor identity for `/editorial` and `/api/editorial` |
@@ -131,8 +131,8 @@ resource ID and a change in behaviour. The adoption rules:
   sources, NVD paging). `jobs/collect.ts` already isolates each source, so each becomes one
   message.
 - **Workflows (phase 2).** Use them for automatic daily selection with the quiet-day fallback
-  chain. Each step is idempotent and writes an audit event. They never publish unreviewed
-  material.
+  chain. Each step is idempotent and writes an audit event. Today the hourly AI review does the
+  selection in one invocation (see Automatic publishing).
 - **Email (phase 2).** Send alerts only to verified editor addresses. Alerts carry no tip
   bodies or user identities.
 
@@ -159,20 +159,21 @@ Configuration has four kinds, kept apart on purpose:
 | `EDITORIAL_AUTH` | `token` | `token` uses the shared `EDITOR_TOKEN`. `access` uses a Cloudflare Access JWT. `access_and_token` requires both. |
 | `ACCESS_TEAM_DOMAIN` | unset | `<team>.cloudflareaccess.com`, used to fetch signing keys and check `iss`. |
 | `ACCESS_AUD` | unset | The Access application's Audience tag, checked against `aud`. |
-| `COLLECTOR_SOURCES` | `cloudflare,github,cisa` | Collectors run by `CRON_COLLECT`. Empty runs none. |
+| `COLLECTOR_SOURCES` | all six | Collectors run by `CRON_COLLECT`: `cisa`, `ghsa`, `cisa_advisories`, `bleepingcomputer`, `hackernews`, `krebs` (see Sources). Empty runs none. |
 | `COLLECTOR_MAX_CANDIDATES` | `50` | Newest candidates stored per source per run. |
-| `AI_REVIEW_ENABLED` | `false` | Runs the daily shortlist when the `AI` binding is present. |
+| `AI_REVIEW_ENABLED` | `false` | Runs the AI review when the `AI` binding is present. |
+| `AI_AUTO_PUBLISH` | `false` | `true` lets the review write reports from its top picks and publish them to open, empty doors with no editor (see Automatic publishing). `false` keeps it to suggestions. |
 | `AI_REVIEW_MODEL` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Workers AI model; it must support JSON-schema output. |
-| `AI_REVIEW_MAX_TIPS` | `40` | Untriaged public tips per review (oldest first). |
-| `AI_REVIEW_MAX_CANDIDATES` | `60` | Imported leads per review (most severe first). |
-| `AI_REVIEW_LOOKBACK_DAYS` | `3` | Age limit for imported leads in the review. |
+| `AI_REVIEW_MAX_TIPS` | `40` | Public tips per review (most liked first). `0` keeps community tips out of the review, so none is auto-published. |
+| `AI_REVIEW_MAX_CANDIDATES` | `60` | Imported leads per review (newest first). |
+| `AI_REVIEW_LOOKBACK_DAYS` | `14` | Age limit for imported leads in the review. |
 | `EDITION_DATE_SHIFT_DAYS` | `0` | Preview only: run the edition clock this many days ahead. Leave unset in production. |
 | `EDITION_TIME_TRAVEL` | `false` | Preview only: `true` adds a time machine to the preview banner, so each visitor can pick the edition date. Turns caching off. Never set it in production. |
 | `SEARCH_INDEXING` | `true` | `false` serves a disallow-all `robots.txt` and `X-Robots-Tag: noindex`. Set on the preview. |
 | `PUBLIC_CACHE_SECONDS` | `60` | Edge cache lifetime for public API responses (custom domain only). `0` turns it off. |
 | `COMMUNITY_SESSION_DAYS` | `7` | GitHub sign-in session lifetime. |
 | `CRON_COLLECT` | `0 * * * *` | Must also appear in `triggers.crons`. |
-| `CRON_AI_REVIEW` | `15 6 * * *` | Must also appear in `triggers.crons`. |
+| `CRON_AI_REVIEW` | `5 * * * *` | Must also appear in `triggers.crons`. Five past the hour, after collection. |
 | `GITHUB_CLIENT_ID` | unset | Public OAuth client ID. Sign-in is off until it and the secret are set. |
 | `TURNSTILE_SITE_KEY` | unset | Public widget key. Tip submission is off until it, the secret and `TIP_LIMIT` exist. |
 
@@ -193,7 +194,8 @@ Configuration has four kinds, kept apart on purpose:
 | Tip submission | sign-in + `TIP_LIMIT` + `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET` |
 | Tip likes | sign-in + `REVIEW_LIMIT` |
 | Editorial desk | `EDITOR_TOKEN` and/or `ACCESS_TEAM_DOMAIN` + `ACCESS_AUD`, per `EDITORIAL_AUTH` |
-| Daily AI shortlist | `AI_REVIEW_ENABLED=true` + `AI` |
+| AI shortlist | `AI_REVIEW_ENABLED=true` + `AI` |
+| AI auto-publishing | AI shortlist + `AI_AUTO_PUBLISH=true` |
 | Metrics | `METRICS` |
 
 ### Moving editors to Cloudflare Access
@@ -213,6 +215,51 @@ Until then the desk relies on one shared `EDITOR_TOKEN`. The audit trail records
 every desk action (`editorial_events.actor`), but with the shared key that is always
 "shared editor key"; Access is what makes it a name.
 
+## Sources
+
+`CRON_COLLECT` reads these fixed origins hourly. Each source fails on its own, and a lead is kept
+for 14 days (`collection.maxAgeDays`), which is what lets empty doors be backfilled. Provider
+status pages are no longer polled.
+
+| ID | Source | Kept per lead |
+|---|---|---|
+| `cisa` | CISA Known Exploited Vulnerabilities catalog (JSON) | CVE ID and name, CISA's short description and required action; links to the CVE record |
+| `ghsa` | GitHub Advisory Database, reviewed and rated critical (REST API, no token) | Summary line, affected packages, CVSS score. The long description is not kept: it can hold reproduction detail |
+| `cisa_advisories` | CISA advisories and alerts (RSS) | Headline, link, date, description text |
+| `bleepingcomputer` | BleepingComputer, security stories only (RSS) | Headline, link, date, teaser |
+| `hackernews` | The Hacker News (RSS) | Headline, link, date, teaser |
+| `krebs` | KrebsOnSecurity (RSS) | Headline, link, date, teaser |
+
+Only the feed is read, never the article, and an item is dropped unless its link is an HTTPS story
+page on the publisher's own host. Feed text is stored as plain text with markup removed.
+
+## Automatic publishing
+
+With `AI_AUTO_PUBLISH=true` the calendar runs without an editor. At five past every hour the AI
+review looks for doors of this edition that have opened and hold no report, past ones included.
+When there are none it does nothing beyond the day's first shortlist. Otherwise:
+
+1. **Rank.** The model sees bounded metadata for the pending leads (headline, category, source
+   domain, date, likes) and returns up to five picks. The top picks take the empty doors, at most
+   five per run, the most recent story in the most recent door.
+2. **Write.** For each pick the model gets that lead's headline and the source's own description
+   and writes the summary and the defensive summary. It is told to use only those facts and never
+   to include exploit code, commands or reproduction steps. For a news story it also picks the
+   category.
+3. **Fill in the rest from the source, not the model.** The headline and original source URL are
+   the lead's. The incident date is the source's publication date (none for a community tip). The
+   CVSS score is the advisory's own, or the base score in the CVE record when the lead names a
+   CVE, and only on vulnerabilities.
+4. **Publish.** The report goes through the same validation as an editor's, the lead is marked
+   reviewed, and the door is assigned with `published_at` at the door's opening instant, so a
+   backfilled door shows at once. The audit trail gets an `ai_publish` row by `AI editor`.
+
+A story whose text fails validation leaves its door empty and its lead pending, and the next hour
+retries. Nothing reviews these reports before readers see them: the desk can edit or withdraw
+them afterwards, and `AI_AUTO_PUBLISH=false` goes back to suggestions only. Community tips are
+candidates too, so an unreviewed tip can become a door; set `AI_REVIEW_MAX_TIPS=0` to prevent
+that. Past doors are filled with the best recent leads, not with stories from that door's own date.
+
 ## Environments
 
 | | Local | Preview | Production |
@@ -226,7 +273,7 @@ every desk action (`editorial_events.actor`), but with the shared key that is al
 | Edition clock | real | 11 days ahead, or any date from the time machine | real |
 
 The preview is `env.preview` in `wrangler.jsonc`. It collects the real sources hourly into its own
-database and runs the edition clock ahead, so the desk can draft and publish doors before
+database and runs the edition clock ahead, so doors can be drafted, auto-published and checked before
 December without touching production. Only the edition clock moves: collection, sessions and
 audit timestamps use real time. With `EDITION_TIME_TRAVEL=true` the banner has a time machine: it
 sets the `cyberxmas-date` cookie, and the server then runs that visitor's edition clock on the chosen
@@ -290,8 +337,11 @@ Next migrations, in order:
   fixed origins, and every request goes through `clients/http.ts`: no redirects, a timeout, and
   size-bounded bodies. CVE IDs are validated before they are placed in URLs.
 - **Untrusted text.** Svelte renders all feed and user text as text. Source links must be HTTPS
-  and free of credentials. The AI prompt treats rows as data, and its output is limited to
-  supplied IDs and a fixed list of reasons.
+  and free of credentials. The AI prompts treat input as data. Ranking output is limited to
+  supplied IDs and a fixed list of reasons. Written output is two bounded plain-text fields and a
+  category from the fixed list; links, dates, scores and headlines never come from the model.
+  Feed and tip text can still steer what the model writes, which is the accepted risk of
+  `AI_AUTO_PUBLISH`.
 - **Transport.** Every response sends HSTS for a year (pages from `hooks.server.ts`,
   static files from `_headers`). The HTTP to HTTPS redirect is the zone's Always Use HTTPS
   setting, which must stay on.
@@ -313,7 +363,7 @@ Next migrations, in order:
 - **Analytics Engine** dataset `cyberxmas_events`: `index1` is the event, `blob1` the event,
   `blob2` the label, `blob3` the status, and `double1` onwards the values. Events:
   - `collection` (label: source, status: `ok`/`error`, double1: candidates)
-  - `ai_review` (status, double1: rows considered, double2: suggestions)
+  - `ai_review` (status, double1: rows considered, double2: suggestions, double3: reports published)
   - `request_error` (label: route ID)
 
   Example query (SQL API):

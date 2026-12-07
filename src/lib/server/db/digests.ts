@@ -1,4 +1,4 @@
-// editorial_ai_digests: one daily AI shortlist per UTC day.
+// editorial_ai_digests: the latest AI review of each UTC day, with its picks and what it published.
 import type { Digest, ShortlistEntry } from '#lib/domain/editorial.ts';
 import type { D1Database, D1PreparedStatement } from '../env.ts';
 
@@ -20,12 +20,8 @@ export async function releaseDigest(db: D1Database, day: string, staleBefore: st
     AND (status != 'running' OR started_at IS NULL OR started_at < ?)`).bind(day, staleBefore).run();
 }
 
-/** Store the shortlist together with any extra statements (e.g. marking tips reviewed), atomically. */
-export async function completeDigest(db: D1Database, day: string, shortlist: ShortlistEntry[], also: D1PreparedStatement[] = []): Promise<void> {
-  await db.batch([
-    db.prepare("UPDATE editorial_ai_digests SET status = 'ready', shortlist = ? WHERE day = ?").bind(JSON.stringify(shortlist), day),
-    ...also
-  ]);
+export async function completeDigest(db: D1Database, day: string, shortlist: ShortlistEntry[]): Promise<void> {
+  await db.prepare("UPDATE editorial_ai_digests SET status = 'ready', shortlist = ? WHERE day = ?").bind(JSON.stringify(shortlist), day).run();
 }
 
 export async function failDigest(db: D1Database, day: string): Promise<void> {

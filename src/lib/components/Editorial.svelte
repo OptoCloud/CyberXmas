@@ -81,7 +81,8 @@
     report.title = row.title;
     report.sourceUrl = row.source_url;
     report.category = row.category;
-    if (row.category === 'outage') report.occurredAt = row.occurred_at.slice(0, 10);
+    report.occurredAt = row.occurred_at.slice(0, 10);
+    report.cvss = row.category === 'vulnerability' ? row.cvss : null;
   }
 
   function review(row: CandidateRow, status: 'reviewed' | 'dismissed') {
@@ -145,9 +146,13 @@
   {:else}
     <div class="filter-form"><p>Signed in as <strong>{queue.editor}</strong></p><button onclick={() => run(refresh, 'Queue refreshed.')} disabled={busy}>Refresh</button><button onclick={lock} disabled={busy}>Lock</button></div>
     <section class="section">
-      <h2>Daily AI shortlist</h2>
-      <p>Suggestions only. Check the original sources before drafting or publishing.</p>
-      {#if !queue.aiReview.enabled}<p class="notice">Daily AI review is disabled.</p>{/if}
+      <h2>AI review</h2>
+      {#if queue.aiReview.autoPublish}
+        <p>The AI fills every open, empty door by itself, hourly: it picks a lead, writes the summary and defensive summary from the source's own description, and publishes. Withdraw a report below to take it down.</p>
+      {:else}
+        <p>Suggestions only. Check the original sources before drafting or publishing.</p>
+      {/if}
+      {#if !queue.aiReview.enabled}<p class="notice">AI review is disabled.</p>{/if}
       {#if queue.aiReview.digest}
         {@const digest = queue.aiReview.digest}
         <p><time datetime={digest.day}>{digest.day}</time> (UTC) &middot; {digest.tipCount} community tips &middot; {digest.candidateCount} imported leads</p>
@@ -156,11 +161,11 @@
         {:else}
           <ol>
             {#each digest.shortlist as row}
-              <li><a href={row.sourceUrl} rel="noreferrer">{row.title}</a> &middot; {row.kind} &middot; {row.reason}</li>
+              <li><a href={row.sourceUrl} rel="noreferrer">{row.title}</a> &middot; {row.kind} &middot; {row.reason}{#if row.door} &middot; <strong>published to door {row.door}</strong>{/if}</li>
             {:else}<li>No recommendations for this run.</li>{/each}
           </ol>
         {/if}
-      {:else if queue.aiReview.enabled}<p class="notice">No digest yet. The shortlist runs daily at 06:15 UTC.</p>{/if}
+      {:else if queue.aiReview.enabled}<p class="notice">No review yet. It runs at five past every hour.</p>{/if}
       {#if queue.aiReview.enabled}
         <p><button disabled={busy} onclick={() => run(async () => { await request({ action: 'run_job', job: 'ai_review' }); await refresh(); }, 'AI review finished.')}>Run AI review now</button></p>
       {/if}
@@ -201,7 +206,7 @@
       {/each}
       {#each queue.candidates as row (`${row.provider}:${row.external_id}`)}
         <div class="story editorial-row">
-          <div><strong>{row.title}</strong><p>{row.provider} &middot; {row.impact} &middot; {row.provider_status}</p></div>
+          <div><strong>{row.title}</strong><p>{row.provider} &middot; {categories[row.category]} &middot; {row.occurred_at.slice(0, 10)}{#if row.detail} &middot; {row.detail}{/if}</p></div>
           <div class="actions">
             <a href={row.source_url} rel="noreferrer">Source</a>
             <button disabled={busy} onclick={() => use(row)}>Start draft</button>
