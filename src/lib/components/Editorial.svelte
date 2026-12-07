@@ -148,7 +148,7 @@
     <section class="section">
       <h2>AI review</h2>
       {#if queue.aiReview.autoPublish}
-        <p>The AI fills every open, empty door by itself, hourly: it picks a lead, writes the summary and defensive summary from the source's own description, and publishes. Withdraw a report below to take it down.</p>
+        <p>The AI fills every open, empty door by itself, hourly: it picks a lead from that door&rsquo;s date, writes the summary and defensive summary from the source's own description, and publishes. Withdraw a report below to take it down.</p>
       {:else}
         <p>Suggestions only. Check the original sources before drafting or publishing.</p>
       {/if}

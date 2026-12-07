@@ -73,12 +73,13 @@ export interface CandidateForReview {
 }
 
 /**
- * Pending leads for the AI review, newest first: updated since `since`, happened at or after
- * `cutoff`, and carrying a description from their source, because the AI may only write from that.
+ * Pending leads for the AI review, newest first: updated since `since`, happened from `from` up to
+ * (not including) `until`, and carrying a description from their source, because the AI may only
+ * write from that.
  */
-export const candidatesForReview = (db: D1Database, since: string, cutoff: string, limit: number): D1PreparedStatement =>
+export const candidatesForReview = (db: D1Database, since: string, from: string, limit: number, until = '9999'): D1PreparedStatement =>
   db.prepare(`SELECT provider, external_id AS externalId, title, category, source_url AS sourceUrl, provider AS kind,
     impact, provider_status AS status, occurred_at AS occurred, detail, cvss
     FROM editorial_candidates
-    WHERE review_status = 'pending' AND provider_updated_at >= ? AND occurred_at >= ? AND detail != ''
-    ORDER BY occurred_at DESC LIMIT ?`).bind(since, cutoff, limit);
+    WHERE review_status = 'pending' AND provider_updated_at >= ? AND occurred_at >= ? AND occurred_at < ? AND detail != ''
+    ORDER BY occurred_at DESC LIMIT ?`).bind(since, from, until, limit);

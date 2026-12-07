@@ -239,9 +239,13 @@ With `AI_AUTO_PUBLISH=true` the calendar runs without an editor. At five past ev
 review looks for doors of this edition that have opened and hold no report, past ones included.
 When there are none it does nothing beyond the day's first shortlist. Otherwise:
 
-1. **Rank.** The model sees bounded metadata for the pending leads (headline, category, source
-   domain, date, likes) and returns up to five picks. The top picks take the empty doors, at most
-   five per run, the most recent story in the most recent door.
+1. **Rank, per door.** Each empty door (at most five per run, newest first) is offered only the
+   pending leads from its own date in the edition time zone. If there are none, it is offered the
+   leads from the day before, which is the news a door opens with. With neither it stays empty
+   and is tried again every hour. The model sees bounded metadata for those leads (headline,
+   category, source domain, date, likes) and ranks them; the top pick takes the door. A tip is
+   dated by when it was sent. On the preview, whose edition clock runs ahead, a door is matched
+   to the real day it stands for.
 2. **Write.** For each pick the model gets that lead's headline and the source's own description
    and writes the summary and the defensive summary. It is told to use only those facts and never
    to include exploit code, commands or reproduction steps. For a news story it also picks the
@@ -258,7 +262,8 @@ A story whose text fails validation leaves its door empty and its lead pending, 
 retries. Nothing reviews these reports before readers see them: the desk can edit or withdraw
 them afterwards, and `AI_AUTO_PUBLISH=false` goes back to suggestions only. Community tips are
 candidates too, so an unreviewed tip can become a door; set `AI_REVIEW_MAX_TIPS=0` to prevent
-that. Past doors are filled with the best recent leads, not with stories from that door's own date.
+that. Leads are collected for the last 14 days only, and news feeds hold just their latest
+items, so a door further back than a source reaches may have nothing to be backfilled from.
 
 ## Environments
 

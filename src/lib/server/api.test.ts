@@ -263,19 +263,21 @@ test('GitHub sign-in validates state and issues a revocable, expiring session', 
   assert.equal(await viewer(), null);
 });
 
-const seedLeads = `INSERT INTO community_tips (category, title, summary, source_url, submitter_github_id, review_status)
-    VALUES ('outage', 'Public outage', 'Tip summary text', 'https://www.githubstatus.com/incidents/abc', 10, 'pending'),
-           ('outage', 'Legacy private tip', 'Private', 'https://example.com/legacy', NULL, 'pending'),
-           ('outage', 'Dismissed tip', 'Removed', 'https://www.githubstatus.com/incidents/xyz', 20, 'dismissed');
+const seedLeads = `INSERT INTO community_tips (category, title, summary, source_url, submitter_github_id, review_status, submitted_at)
+    VALUES ('outage', 'Public outage', 'Tip summary text', 'https://www.githubstatus.com/incidents/abc', 10, 'pending', '2026-12-04T09:00:00.000Z'),
+           ('outage', 'Legacy private tip', 'Private', 'https://example.com/legacy', NULL, 'pending', '2026-12-04T09:00:00.000Z'),
+           ('outage', 'Dismissed tip', 'Removed', 'https://www.githubstatus.com/incidents/xyz', 20, 'dismissed', '2026-12-04T09:00:00.000Z');
     INSERT INTO community_tip_likes VALUES (1, 21);
     INSERT INTO editorial_candidates (provider, external_id, title, source_url, impact, provider_status,
       occurred_at, provider_updated_at, first_seen_at, category, detail)
     VALUES ('cisa', 'CVE-2025-12345', 'CVE-2025-12345: Vendor advisory', 'https://www.cve.org/CVERecord?id=CVE-2025-12345',
-      'none', 'cataloged', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z', '2026-12-01', 'vulnerability', 'Vendor product flaw. Required action: update.'),
+      'none', 'cataloged', '2026-12-03T00:00:00.000Z', '2026-12-03T00:00:00.000Z', '2026-12-01', 'vulnerability', 'Vendor product flaw. Required action: update.'),
      ('bleepingcomputer', '/news/security/retailer/', 'Retailer breach', 'https://www.bleepingcomputer.com/news/security/retailer/',
-      'none', 'published', '2026-11-29T00:00:00.000Z', '2026-11-29T00:00:00.000Z', '2026-12-01', 'attack', 'A retailer said records were copied.'),
+      'none', 'published', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z', '2026-12-01', 'attack', 'A retailer said records were copied.'),
+     ('hackernews', '/2026/11/earlier.html', 'Day before story', 'https://thehackernews.com/2026/11/earlier.html',
+      'none', 'published', '2026-11-30T10:00:00.000Z', '2026-11-30T10:00:00.000Z', '2026-12-01', 'attack', 'An earlier event.'),
      ('cisa', 'CVE-2025-00001', 'No description yet', 'https://www.cve.org/CVERecord?id=CVE-2025-00001',
-      'none', 'cataloged', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z', '2026-12-01', 'vulnerability', '')`;
+      'none', 'cataloged', '2026-12-03T00:00:00.000Z', '2026-12-03T00:00:00.000Z', '2026-12-01', 'vulnerability', '')`;
 
 test('AI review ranks public tips and described leads from metadata and, without auto-publish, only suggests', async (t) => {
   const { DB, sqlite, call, feed, json } = setup(t);
@@ -287,10 +289,10 @@ test('AI review ranks public tips and described leads from metadata and, without
     calls++;
     const content = (messages as { content: string }[])[1]!.content;
     const input = JSON.parse(content);
-    assert.deepEqual(input.map(({ title }: { title: string }) => title), ['Public outage', 'CVE-2025-12345: Vendor advisory', 'Retailer breach']);
+    assert.deepEqual(input.map(({ title }: { title: string }) => title), ['Public outage', 'CVE-2025-12345: Vendor advisory', 'Retailer breach', 'Day before story']);
     assert.equal(input[0].likes, 1);
     assert.equal(input[0].source, 'www.githubstatus.com');
-    assert.equal(input[1].date, '2026-11-30');
+    assert.equal(input[1].date, '2026-12-03');
     assert.doesNotMatch(content, /Tip summary text|\/incidents\/abc|submitter|records were copied/);
     return { response: { recommendations: [
       { id: 1, reason: 'broad impact', sourceUrl: 'https://invented.test' },
@@ -311,7 +313,7 @@ test('AI review ranks public tips and described leads from metadata and, without
   const digest = await editorial();
   assert.deepEqual(digest.shortlist, [{ title: 'Public outage', sourceUrl: 'https://www.githubstatus.com/incidents/abc',
     kind: 'community tip', reason: 'broad impact' }]);
-  assert.deepEqual([digest.tipCount, digest.candidateCount], [1, 2]);
+  assert.deepEqual([digest.tipCount, digest.candidateCount], [1, 3]);
   const publicQueue = await json(call(listTips, '/api/tips'));
   assert.deepEqual(publicQueue.items.map((row: { title: string; likes: number }) => [row.title, row.likes]), [['Public outage', 1]]);
   assert.equal(Object.hasOwn(publicQueue, 'aiReview'), false);
@@ -337,28 +339,27 @@ test('AI review ranks public tips and described leads from metadata and, without
   assert.equal(sqlite.prepare("SELECT status FROM editorial_ai_digests WHERE day = '2026-12-01'").get()!.status, 'ready');
 });
 
-test('AI auto-publish writes its picks into open empty doors, backfilling, with fields taken from the source', async (t) => {
+test('AI auto-publish fills each open empty door with a story from that door\'s date, fields taken from the source', async (t) => {
   const { DB, sqlite, add, slot, edition, incident, json } = setup(t);
   sqlite.exec(seedLeads);
   add(50, 'Editor story', '2026-12-02T00:00:00Z');
   slot(2026, 2, 50);
   const env = { DB, AI_REVIEW_ENABLED: 'true', AI_AUTO_PUBLISH: 'true' } as Env;
-  const date = '2026-12-03T00:05:00Z';
-  const prompts: string[] = [];
+  const ranked: string[][] = [];
   let failWriting = true;
   const AI = { run: async (_model: string, { messages }: Record<string, unknown>) => {
     const [system, user] = messages as { content: string }[];
-    prompts.push(system!.content);
     const input = JSON.parse(user!.content);
     if (Array.isArray(input)) {
-      assert.match(system!.content, /first [12] will be published without human review/);
+      assert.match(system!.content, /published without human review as the calendar story for 2026-12-0\d/);
+      ranked.push(input.map(({ title }: { title: string }) => title));
       return { response: { recommendations: input.map(({ id }: { id: number }) => ({ id, reason: 'broad impact' })) } };
     }
     assert.match(system!.content, /Never include exploit code/);
     if (input.headline === 'Retailer breach') {
       if (failWriting) return { response: { summary: '', takeaway: 'x', category: 'breach' } };
       assert.deepEqual(input, { headline: 'Retailer breach', category: 'attack', source: 'www.bleepingcomputer.com',
-        date: '2026-11-29', facts: 'A retailer said records were copied.' });
+        date: '2026-12-01', facts: 'A retailer said records were copied.' });
       return { response: { summary: 'A retailer reported copied records.', takeaway: 'Reset reused passwords.', category: 'breach' } };
     }
     return { response: { summary: `Summary of ${input.headline}`, takeaway: 'Apply the update.', category: 'research' } };
@@ -368,40 +369,49 @@ test('AI auto-publish writes its picks into open empty doors, backfilling, with 
     return Response.json({ cveMetadata: { cveId: 'CVE-2025-12345', state: 'PUBLISHED' },
       containers: { cna: { metrics: [{ other: {} }] }, adp: [{ metrics: [{ cvssV3_1: { baseScore: 8.8 } }] }] } });
   };
-  const run = (when = date) => scheduled({ cron: '5 * * * *', scheduledTime: new Date(when).getTime() }, { ...env, AI }, { fetch: cve });
+  const run = (when: string) => scheduled({ cron: '5 * * * *', scheduledTime: new Date(when).getTime() }, { ...env, AI }, { fetch: cve });
+  const doors = async (date: string) => (await json(edition('', date))).calendar.map((row: { day: number; title: string }) => [row.day, row.title]);
 
-  // Doors 1 and 3 are open and empty. The tip and the advisory are the top two picks; the news story waits.
-  await run();
-  const doors = async () => (await json(edition('', date))).calendar.map((row: { day: number; title: string }) => [row.day, row.title]);
-  assert.deepEqual(await doors(), [[1, 'CVE-2025-12345: Vendor advisory'], [2, 'Editor story'], [3, 'Public outage']]);
+  // Doors 3 and 1 are open and empty. Each is offered only its own date's leads: door 1 has a story
+  // from 1 December, so the one from the day before is not considered. Its text is unusable this time.
+  const date = '2026-12-03T00:05:00Z';
+  await run(date);
+  assert.deepEqual(ranked, [['CVE-2025-12345: Vendor advisory'], ['Retailer breach']]);
+  assert.deepEqual(await doors(date), [[2, 'Editor story'], [3, 'CVE-2025-12345: Vendor advisory']]);
   const advisory = sqlite.prepare("SELECT * FROM incidents WHERE title LIKE 'CVE-2025-12345%'").get()!;
   assert.deepEqual([advisory.category, advisory.summary, advisory.takeaway, advisory.source_url, advisory.occurred_at, advisory.cvss, advisory.published_at],
     ['vulnerability', 'Summary of CVE-2025-12345: Vendor advisory', 'Apply the update.', 'https://www.cve.org/CVERecord?id=CVE-2025-12345',
-      '2026-11-30', 8.8, '2026-12-01T00:00:00.000Z']);
+      '2026-12-03', 8.8, '2026-12-03T00:00:00.000Z']);
   assert.equal((await incident(advisory.id as number, date)).status, 200);
+  assert.equal(sqlite.prepare("SELECT review_status FROM editorial_candidates WHERE provider = 'bleepingcomputer'").get()!.review_status, 'pending');
+
+  // The next hourly run retries the door that is still empty and backfills it.
+  failWriting = false;
+  await run('2026-12-03T01:05:00Z');
+  const news = sqlite.prepare("SELECT i.*, c.day FROM incidents i JOIN calendar_entries c ON c.incident_id = i.id WHERE title = 'Retailer breach'").get()!;
+  assert.deepEqual([news.day, news.category, news.summary, news.occurred_at, news.cvss, news.source_url, news.published_at],
+    [1, 'breach', 'A retailer reported copied records.', '2026-12-01', null, 'https://www.bleepingcomputer.com/news/security/retailer/', '2026-12-01T00:00:00.000Z']);
+  const digest = JSON.parse(sqlite.prepare("SELECT shortlist FROM editorial_ai_digests WHERE day = '2026-12-03'").get()!.shortlist as string);
+  assert.deepEqual(digest.map((row: { title: string; door?: string }) => [row.title, row.door]), [['Retailer breach', '2026-12-01']]);
+
+  // With every open door filled the hourly run asks the model nothing more that day.
+  await run('2026-12-03T02:05:00Z');
+  assert.equal(ranked.length, 3);
+
+  // Door 4 has no lead from its date at midnight, so it waits; a tip sent that day then fills it.
+  const hold = sqlite.prepare('UPDATE community_tips SET submitted_at = ? WHERE id = 1');
+  hold.run('2026-12-02T09:00:00.000Z');
+  await run('2026-12-04T00:05:00Z');
+  assert.equal(ranked.length, 3);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM calendar_entries').get()!.n, 3);
+  hold.run('2026-12-04T09:00:00.000Z');
+  await run('2026-12-04T10:05:00Z');
+  assert.deepEqual((await doors('2026-12-04T10:05:00Z')).at(-1), [4, 'Public outage']);
   const tip = sqlite.prepare("SELECT * FROM incidents WHERE title = 'Public outage'").get()!;
-  assert.deepEqual([tip.category, tip.occurred_at, tip.cvss], ['outage', null, null]);
+  assert.deepEqual([tip.category, tip.occurred_at, tip.cvss, tip.summary], ['outage', null, null, 'Summary of Public outage']);
   assert.equal(sqlite.prepare('SELECT review_status FROM community_tips WHERE id = 1').get()!.review_status, 'reviewed');
   assert.deepEqual(sqlite.prepare("SELECT actor, detail FROM editorial_events WHERE action = 'ai_publish' ORDER BY id").all()
-    .map((row) => [row.actor, row.detail]), [['AI editor', 'door 2026-12-03'], ['AI editor', 'door 2026-12-01']]);
-  const digest = JSON.parse(sqlite.prepare("SELECT shortlist FROM editorial_ai_digests WHERE day = '2026-12-03'").get()!.shortlist as string);
-  assert.deepEqual(digest.map((row: { title: string; door?: string }) => [row.title, row.door]),
-    [['Public outage', '2026-12-03'], ['CVE-2025-12345: Vendor advisory', '2026-12-01'], ['Retailer breach', undefined]]);
-
-  // With every open door filled the hourly run does nothing more that day.
-  const before = prompts.length;
-  await run('2026-12-03T01:05:00Z');
-  assert.equal(prompts.length, before);
-
-  // Unusable text leaves the door empty and the lead pending; the next hourly run retries.
-  await run('2026-12-04T00:05:00Z');
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM calendar_entries').get()!.n, 3);
-  assert.equal(sqlite.prepare("SELECT review_status FROM editorial_candidates WHERE provider = 'bleepingcomputer'").get()!.review_status, 'pending');
-  failWriting = false;
-  await run('2026-12-04T01:05:00Z');
-  const news = sqlite.prepare("SELECT i.*, c.day FROM incidents i JOIN calendar_entries c ON c.incident_id = i.id WHERE title = 'Retailer breach'").get()!;
-  assert.deepEqual([news.day, news.category, news.summary, news.occurred_at, news.cvss, news.source_url],
-    [4, 'breach', 'A retailer reported copied records.', '2026-11-29', null, 'https://www.bleepingcomputer.com/news/security/retailer/']);
+    .map((row) => [row.actor, row.detail]), [['AI editor', 'door 2026-12-03'], ['AI editor', 'door 2026-12-01'], ['AI editor', 'door 2026-12-04']]);
 });
 
 test('verified tips enter ranked public review while only moderators can publish or schedule', async (t) => {

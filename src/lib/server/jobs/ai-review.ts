@@ -1,12 +1,13 @@
 // The Workers AI review. It ranks pending leads (imported ones and community tips) from bounded
 // metadata: headline, category, source domain, date and ranking signals.
-// With AI_AUTO_PUBLISH on it is also the editor: its top picks fill the open doors that are still
-// empty, past ones included. For each it writes the summary and the defensive summary from the
+// With AI_AUTO_PUBLISH on it is also the editor: every open door that is still empty, past ones
+// included, gets the top pick among the leads from that door's own date. For it the model writes the summary and the defensive summary from the
 // source's own description only. Everything else in the report is copied from the lead or looked
 // up, never written by the model: headline, original source link, incident date and CVSS score.
 import { days, doorDate, doorOpensAt } from '#lib/domain/edition.ts';
 import { categories, isCategory, type Category } from '#lib/domain/incidents.ts';
 import { parseReport } from '#lib/domain/reports.ts';
+import { zonedMidnight } from '#lib/util/time.ts';
 import { isRecord } from '#lib/util/validate.ts';
 import { runStructured } from '../clients/cloudflare/workers-ai.ts';
 import { getCveScore } from '../clients/cve.ts';
@@ -80,6 +81,21 @@ async function emptyDoors({ db, clock }: Context): Promise<number[]> {
   return open.filter((day) => !taken.has(day)).reverse();
 }
 
+const addDays = (day: string, count: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + count * 86400000).toISOString().slice(0, 10);
+
+/**
+ * The instants that bound a door's stories: the day before its date, its date, and the day after.
+ * A preview's edition clock runs ahead of the news, so its doors are matched to the real day they stand for.
+ */
+function doorWindow({ config, shiftDays }: Context, door: string): [from: string, own: string, until: string] {
+  const day = addDays(door, -shiftDays);
+  const start = (offset: number) => zonedMidnight(addDays(day, offset), config.edition.timezone).toISOString();
+  return [start(-1), start(0), start(1)];
+}
+
+const key = (lead: Lead): string => lead.tipId != null ? `tip:${lead.tipId}` : `${lead.provider}:${lead.externalId}`;
+
 /**
  * Write a lead up and publish it to a door. Returns false when the lead or the door was taken
  * meanwhile (an unplaced report then stays a draft on the desk); throws when the model's text is unusable.
@@ -113,10 +129,32 @@ async function publishLead(ctx: Context, lead: Lead, day: number): Promise<boole
   return placed;
 }
 
+/** Ask the model for its picks among `rows`, best first. `publishing` names the door date the top pick is for. */
+async function rank(ctx: Context, rows: Lead[], publishing?: string): Promise<Pick[]> {
+  if (!rows.length) return [];
+  const settings = ctx.config.aiReview;
+  const input = rows.map(({ title, category, sourceUrl, kind, likes, impact, status, occurred, tipId }, index) => ({
+    id: index + 1, title: title.slice(0, 250), category, source: new URL(sourceUrl).hostname,
+    kind, likes, impact, status: status?.slice(0, 100), date: tipId == null ? occurred.slice(0, 10) : undefined
+  }));
+  const goal = publishing
+    ? ` The first one is published without human review as the calendar story for ${publishing}: put the strongest and best sourced first.`
+    : ' Return no recommendations if none merit review.';
+  const result = await runStructured(ctx.env.AI!, settings.model, {
+    messages: [{ role: 'system', content: rankPrompt + goal }, { role: 'user', content: JSON.stringify(input) }],
+    schema: rankSchema(settings.maxRecommendations),
+    maxTokens: settings.maxTokens
+  });
+  return shortlist(result, rows, settings.maxRecommendations);
+}
+
 /**
  * Runs when today has no digest yet, when a door is open and empty, or on `rerun` (the desk's
  * "Run now"); the last two replace today's finished digest. Returns false when nothing ran: the
  * review is off, or today's run is already claimed.
+ *
+ * An empty door only takes a story from its own date, or failing that from the day before, which
+ * is the news a door opens with. A door with no such lead stays empty and is tried again each hour.
  */
 export async function runAiReview(ctx: Context, { rerun = false } = {}): Promise<boolean> {
   if (!ctx.features.aiReview) return false;
@@ -125,49 +163,47 @@ export async function runAiReview(ctx: Context, { rerun = false } = {}): Promise
   const day = clock.timestamp.slice(0, 10);
   const doors = settings.autoPublish ? (await emptyDoors(ctx)).slice(0, settings.maxRecommendations) : [];
   if (rerun || doors.length) await releaseDigest(db, day, new Date(now.getTime() - settings.staleRunSeconds * 1000).toISOString());
+  const windows = doors.map((door) => doorWindow(ctx, doorDate(clock.year, door)));
   const since = new Date(now.getTime() - settings.lookbackDays * 86400000).toISOString();
-  const [tips, candidates] = await db.batch([
+  // With doors to fill, each gets the leads of its own two days; otherwise the recent leads are shortlisted.
+  const [tips, ...pools] = await db.batch([
     tipsForReview(db, settings.maxTips),
-    candidatesForReview(db, since, leadCutoff(ctx), settings.maxCandidates)
+    ...(doors.length ? windows.map(([from, , until]) => candidatesForReview(db, '', from, settings.maxCandidates, until))
+      : [candidatesForReview(db, since, leadCutoff(ctx), settings.maxCandidates)])
   ]);
-  const tipRows = tips!.results as unknown as TipForReview[];
-  const rows = [...tipRows, ...(candidates!.results as unknown as CandidateForReview[])] as Lead[];
-  if (!(await claimDigest(db, day, tipRows.length, rows.length - tipRows.length, now.toISOString()))) return false;
+  const tipRows = tips!.results as unknown as Lead[];
+  const candidateRows = pools.map((pool) => pool.results as unknown as Lead[]);
+  const candidateCount = new Set(candidateRows.flat().map(key)).size;
+  if (!(await claimDigest(db, day, tipRows.length, candidateCount, now.toISOString()))) return false;
 
   try {
-    let picks: Pick[] = [];
-    if (rows.length) {
-      const input = rows.map(({ title, category, sourceUrl, kind, likes, impact, status, occurred, tipId }, index) => ({
-        id: index + 1, title: title.slice(0, 250), category, source: new URL(sourceUrl).hostname,
-        kind, likes, impact, status: status?.slice(0, 100), date: tipId == null ? occurred.slice(0, 10) : undefined
-      }));
-      const publishing = doors.length
-        ? ` The first ${doors.length} will be published without human review: put the strongest, most recent and best sourced first.`
-        : ' Return no recommendations if none merit review.';
-      const result = await runStructured(ctx.env.AI!, settings.model, {
-        messages: [{ role: 'system', content: rankPrompt + publishing }, { role: 'user', content: JSON.stringify(input) }],
-        schema: rankSchema(settings.maxRecommendations),
-        maxTokens: settings.maxTokens
-      });
-      picks = shortlist(result, rows, settings.maxRecommendations);
-    }
-    // The top picks take the empty doors, the most recent story in the most recent door.
-    const chosen = picks.slice(0, doors.length).sort((a, b) => b.lead.occurred.localeCompare(a.lead.occurred));
-    const placed = new Map<Lead, string>();
-    for (const [index, { lead }] of chosen.entries()) {
+    const entries: ShortlistEntry[] = [];
+    const entry = ({ lead, reason }: Pick, door?: string): ShortlistEntry =>
+      ({ title: lead.title, sourceUrl: lead.sourceUrl, kind: lead.kind, reason, ...(door ? { door } : {}) });
+    if (!doors.length) entries.push(...(await rank(ctx, [...tipRows, ...candidateRows[0]!])).map((pick) => entry(pick)));
+    const used = new Set<string>();
+    let published = 0;
+    for (const [index, door] of doors.entries()) {
+      const [from, own, until] = windows[index]!;
+      const dated = [...tipRows, ...candidateRows[index]!]
+        .filter((lead) => !used.has(key(lead)) && lead.occurred >= from && lead.occurred < until);
+      const sameDay = dated.filter((lead) => lead.occurred >= own);
+      const date = doorDate(clock.year, door);
+      const picks = await rank(ctx, sameDay.length ? sameDay : dated, date);
+      const top = picks[0];
+      let placed = false;
       // One story failing leaves its door for the next run instead of failing the others.
-      try {
-        if (await publishLead(ctx, lead, doors[index]!)) placed.set(lead, doorDate(clock.year, doors[index]!));
-      } catch (failure) { console.error('AI report failed', (failure as Error)?.message); }
+      try { placed = top ? await publishLead(ctx, top.lead, door) : false; }
+      catch (failure) { console.error('AI report failed', (failure as Error)?.message); }
+      if (placed) { used.add(key(top!.lead)); published++; }
+      entries.push(...picks.map((pick) => entry(pick, placed && pick === top ? date : undefined)));
     }
-    await completeDigest(db, day, picks.map(({ lead, reason }): ShortlistEntry => ({
-      title: lead.title, sourceUrl: lead.sourceUrl, kind: lead.kind, reason, ...(placed.has(lead) ? { door: placed.get(lead)! } : {})
-    })));
-    metrics.write('ai_review', { status: 'ok', values: [rows.length, picks.length, placed.size] });
+    await completeDigest(db, day, entries);
+    metrics.write('ai_review', { status: 'ok', values: [tipRows.length + candidateCount, entries.length, published] });
     return true;
   } catch {
     await failDigest(db, day);
-    metrics.write('ai_review', { status: 'error', values: [rows.length] });
+    metrics.write('ai_review', { status: 'error', values: [tipRows.length + candidateCount] });
     throw new Error('AI review failed');
   }
 }
